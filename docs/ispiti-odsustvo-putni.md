@@ -164,6 +164,16 @@ Na odbijenom detalju vlasnik vidi da nalog treba predati ponovo istim obrascem. 
 
 Prilozi se crtaju samo ako zapis ima `nalogFile` ili `fuelReceiptFile`. Cestarina se crta uz to samo kad je `usedHighway`. Preuzimanje je `GET /travel-expense/:id/files/:kind` kao blob, s `originalName` kao imenom datoteke.
 
+### Stranica `/expenses/:id`
+
+`ExpenseReportDetailsComponent` prvo zove `getCurrentUser`. Greška tog poziva vodi na `/login` i detalj se ne crta. Odgovor bez korisnika (`normalizeUser` vrati `null`) ostavlja „Učitavanje putnog naloga…”: `isLoading` ostaje `true`. Tek s korisnikom ide `GET /travel-expense/:id`.
+
+Pad tog GET-a pali toast „Greška pri učitavanju putnog naloga.” i, jer `report` ostaje prazan, i blok „Putni nalog nije pronađen.” s gumbom na `/expenses`. Toast uspjeha traje 5 s, toast greške 7 s. Tekst greške brisanja i pregleda je `error.error.error`, inače „Greška pri brisanju naloga.” ili „Greška pri pregledu naloga.”
+
+Naslov na stranici je `Putni nalog | {ime}`. Redovi su `displayId`, utakmica, dvorana, natjecanje, `assignmentRole`, korisnik, autocesta („Da” / „Ne” iz `usedHighway`), `createdAt` (`hr-HR`, datum i minuta) i `state`. `reviewComments`, kad postoji, idu pod „Napomena pregleda”.
+
+Vlasništvo uspoređuje id iz `_id` ili `id`, i kad je ugniježđen objekt. Gumb za brisanje na detalju piše „Izbriši”. Uspjeh odobrenja je „Nalog je odobren.”, odbijanja „Nalog je vraćen korisniku na ispravak.” Dok `isReviewing`, dijalog odbijanja se ne zatvara.
+
 ### Tablica dnevnica se ne crta
 
 Živi obrazac iznose ne računa. `getTravelExpenseRate` i `TRAVEL_EXPENSE_RATES` (2025./26., i obrnuti smjer, nepoznat par je `null`) zove samo `app-modal-expense-report-details`. Taj modal nije uvezen ni u jedan predložak, pa tablica gradova na ekranu ne postoji. Statistika i dalje forsira iznose na 0. Vidi [Statistika, katalog i osobe za nominaciju](statistika-katalog-osobe.md).

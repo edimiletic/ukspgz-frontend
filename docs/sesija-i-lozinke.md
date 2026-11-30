@@ -18,14 +18,14 @@ Token je polje `csrfToken` na `AuthService`. Nije u `localStorage`. `setCsrfToke
 - `GET` ga ne šalje. `Authorization` se ne dodaje;
 - svaki poziv ide s `withCredentials`.
 
-Izvan preglednika interceptor ne dodaje ni kolačić ni CSRF zaglavlje. Dok nijedan odgovor nije donio token, upis ide bez njega. Na odvojenom hostu preglednik skriva tuđe zaglavlje odgovora osim ako je `X-CSRF-Token` u `Access-Control-Expose-Headers`. Inače klijent token nikad ne vidi.
+Grana `!isPlatformBrowser` (interceptor bez kolačića i CSRF zaglavlja, `getCurrentUser` odmah vrati `null`, `logout` preskoči `POST /logout`) živi uz `src/server.ts`. Build je ne uključuje; vidi [Build](../README.md#build). Dok nijedan odgovor nije donio token, upis u pregledniku ide bez njega. Na odvojenom hostu preglednik skriva tuđe zaglavlje odgovora osim ako je `X-CSRF-Token` u `Access-Control-Expose-Headers`. Inače klijent token nikad ne vidi.
 
 ## Tijek
 
 | Akcija | Poziv |
 | --- | --- |
 | Prijava | `POST /login` s `{ username, password }`. Korisničko ime se trim-a. Odgovor `user` se normalizira (`roles`, primarna `role`, `_id`). |
-| Obnova | `GET /me`. `AuthGuard` i `loadUserData` zovu ovo ako `currentUser$` još nema korisnika. |
+| Obnova | `GET /me`. `AppComponent`, `AuthGuard` i `loadUserData` zovu ovo ako `currentUserValue` još nema korisnika. |
 | Odjava | `POST /logout`, zatim `clearSession` (korisnik i CSRF) i odlazak na `/login`. Odjava se dovrši i kad poziv padne. |
 | Promjena lozinke | `POST /change-password` s `{ currentPassword, newPassword }`. |
 | Nova lozinka s linka | `POST /reset-password` s `{ token, password }`. |
@@ -35,6 +35,10 @@ Izvan preglednika interceptor ne dodaje ni kolačić ni CSRF zaglavlje. Dok nije
 Ako prijava vrati 429, a tijelo nema `error`, klijent prikazuje: „Previše neuspjelih prijava. Pokušaj ponovo za 15 minuta.” Tekst iz tijela (string ili `error.error`) ima prednost. To nije brojač u pregledniku. Bez statusa i bez tog teksta (backend nije dignut) poruka je „Poslužitelj nije dostupan. Pokreni backend (port 3000) pa pokušaj ponovo.” Inače je „Neispravno korisničko ime ili lozinka”. Obrazac se na poziv gasi i na grešku opet uključuje.
 
 `/login` ne zove `GET /me`. Na `/home` ide samo ako je `currentUserValue` već u memoriji (`isAuthenticated`), i tada nema novog `POST /login`. Hladan ulazak na `/login` s valjanim kolačićem i dalje pokaže obrazac.
+
+### Prvi zaslon
+
+U pregledniku `AppComponent` drži `<router-outlet>` skriven dok traje prvi `GET /me`. Natpis je „Učitavanje…”, `role="status"`. Ako je `currentUserValue` već u memoriji, izlaz se pokaže odmah i poziv se preskače. Uspjeh upiše korisnika i pokaže izlaz; `AuthGuard` tada drugi poziv ne šalje. Greška isto pokaže izlaz. 401 i 403 prije toga zovu `clearSession`, a svaka druga greška korisnika ostavlja praznog. `AuthGuard` onda zove `GET /me` još jednom i na pad ide na `/login`. `loadUserData` (sidebar, kad memorija nema korisnika) na bilo koju grešku zove `clearSession`.
 
 ## Pozivnica umjesto upisane lozinke
 
@@ -55,11 +59,13 @@ Prijavljeni korisnik mijenja lozinku iz izbornika u zaglavlju („Promijeni lozi
 
 Model i ikone su u `src/app/model/notification.model.ts`. `displayNotificationMessage` skida emoji i steže razmake. Ikona `ASSIGNMENT_RESPONSE` gleda tekst: „odbio” je odbijanje, „prihvatio” je prihvat, inače je odgovor. Cilj je `notificationTargetRoute`: `travelExpenseId` vodi na `/expenses/:id` i ima prednost pred `gameId`, koji vodi na `/assigned`. Bez oba id-a klik ostaje na stranici.
 
-Izvan preglednika `NotificationService` ne zove API: popis je `[]`, nepročitanih je 0, a oznake pročitanosti ništa ne mijenjaju.
+Na `!isPlatformBrowser` `NotificationService` ne zove API: popis je `[]`, nepročitanih je 0, a oznake pročitanosti ništa ne mijenjaju. Ta grana ide s istim SSR ulazom koji build ne pokreće.
 
 ### Zaglavlje
 
 `HeaderComponent` na učitavanju zove `GET /notifications` i `GET /notifications/unread-count`, pa isto svakih 30 s. Padajući izbornik drži prvih pet iz tog odgovora. Oznaka gumba za čitač ekrana uključuje broj nepročitanih. Klik prvo ide na cilj, pa `PATCH /notifications/:id/read` ako još nije pročitana. „Označi sve” zove `PATCH /notifications/mark-all-read`.
+
+Pad tog `forkJoin` ostavlja već pristigli niz. Broj nepročitanih tada broji lokalno (`!isRead`). Prvi pad ostavlja prazan niz i broj 0.
 
 „Prikaži sve obavijesti” crta se tek kad taj niz ima više od tri stavke i vodi na `/notifications`. Broj nepročitanih se za gumb ne gleda. Izbornik tu rutu nema, pa kraći odgovor ostavlja punu stranicu samo na upisanoj adresi.
 
@@ -79,5 +85,5 @@ Gumb za skupno brisanje u predlošku je zakomentiran. `deleteSelected` i dalje p
 
 - Testovi koji su prije stavljali JWT u `localStorage` moraju vratiti korisnika preko `GET /me`. `AppComponent` to već radi.
 - Nakon `clearSession` prvi upis nema `X-CSRF-Token` dok neki uspješan odgovor (obično `GET /me` ili prijava) opet ne pošalje zaglavlje.
-- Guardovi u SSR-u ne odbijaju. Ne oslanjaj se na njih za tajnost HTML-a.
+- Guardovi na `!isPlatformBrowser` vraćaju `true`. `ng serve`, `npm run build` i Docker nginx tu granu ne izvršavaju. Vidi [Build](../README.md#build).
 - `@` u tekstu Angular predloška mora biti `&#64;`. Literarni `@` lomi produkcijski build (npr. primjer e-pošte u obrascu korisnika).

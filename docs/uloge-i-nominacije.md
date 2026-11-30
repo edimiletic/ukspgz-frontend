@@ -72,11 +72,33 @@ Sve osim `/login` i `/set-password` su lazy i sjede u `AppShellComponent` iza `A
 | `/eligible-officials` | `canViewEligibleOfficials`: admin ili bilo koji povjerenik |
 | `/users` | samo admin |
 
-Na poslužitelju (SSR) guardovi vraćaju `true`. Ograničenje vrijedi u pregledniku, nakon `GET /me`. Odbijenica vodi na `/home` s `error=access_denied`.
+Kod `!isPlatformBrowser` guardovi vraćaju `true`. Trenutni build tu granu ne pokreće; vidi [Build](../README.md#build). U pregledniku ograničenje vrijedi nakon `GET /me`.
+
+Kad je korisnik već u sesiji, a uloga ne prolazi:
+
+| Guard | `message` |
+| --- | --- |
+| `AdminGuard` | „Nemate pristup ovoj stranici. Samo administratori mogu pristupiti.” |
+| `StatisticsGuard` | „Nemate pristup statistici.” |
+| `EligibleOfficialsGuard` | „Nemate pristup popisu osoba za nominaciju.” |
+
+Sva tri idu na `/home` s `replaceUrl`, `error=access_denied` i tim `message`. `HomeComponent` query ne čita, pa se rečenica ne prikaže. `AuthGuard` na korisnika koji fali ili na grešku `GET /me` ide na `/login`, isto `replaceUrl`, bez queryja.
+
+Nepoznata adresa ispod ljuske (`path: '**'`) je `NotFoundComponent`: „Stranica nije pronađena”, „Tražena adresa ne postoji.”, link na `/home`. I ona traži prijavu, jer sjedi u `AppShellComponent`.
 
 `/documents` (`basket-rules`) ne zove API. Popis je konstanta `documents` u `BasketRulesComponent`: naslov, datum, izvor i puni URL na HKS ili FIBA. Klijent datoteke ne preuzima i ne sprema.
 
-Naslov kartice je `{naslov rute} — UHKS` (`UhksTitleStrategy`, `data.title` na ruti). Izbornik su stvarni `routerLink`ovi; na širini do 768 px klik na stavku zatvara ladicu.
+### Naslov kartice
+
+Naslov u kartici ostaje `UHKS IS` iz `src/index.html`. Nijedan ekran ne zove `Title.setTitle`.
+
+`data.title` na ruti drži hrvatski naziv. `documentTitle` i `leafRouteTitle` u `src/app/utils/document-title.ts` od tog polja slože `{naslov} — UHKS`, ali ih nijedan ekran ne zove. `UhksTitleStrategy` u `src/app/page-title.strategy.ts` isto doda ` — UHKS`, preko `buildTitle`. `buildTitle` čita routerovo polje `title`, a rute postavljaju `data.title`. `app.config.ts` strategiju ne daje `provideRouter`-u. Test zamijeni `buildTitle` gotovim nizom, pa prolazi i dok kartica ostaje `UHKS IS`.
+
+### Izbornik
+
+Stavke su stvarni `routerLink`ovi. Na širini do 768 px klik na stavku zatvara ladicu. Povlačenje s lijevog ruba (`touchStartX` manji od 30, razmak veći od 50) je otvara, povlačenje ulijevo za više od 50 je zatvara. Na toj širini otvorena ladica stavlja `body` na `overflow: hidden`, `position: fixed` i `width: 100%`. Širina iznad 768 px ladicu zatvara.
+
+Gumb „Izbornik” u zaglavlju postoji dok je sidebar registriran (`SidebarNavService.isPresent$`). Stranice s `hideSidebar` komponentu uklone, `unregister` ladicu zatvori i gumb nestane.
 
 ## Odgovor na nominaciju
 
@@ -145,7 +167,7 @@ Podjela je `categorizeGames`. Usporedba „prošla / nadolazi” je lokalni datu
 
 Odbijena utakmica koja tek treba biti odigrana službenoj osobi je u povijesti, ne u sandučiću. Otkazana utakmica u budućnosti povjereniku ostaje među nadolazećima; bedž je „Otkazano”. `Scheduled` u prošlosti, kad se vide sve utakmice, piše „Odigrano”.
 
-Filteri su na klijentu, prefiks (`startsWith`, `toLowerCase`) za dvoranu, ekipe i natjecanje, a datum je točan lokalni dan. Traka nema polje za `displayId`. Stranice su po 10, prozor je tekuća ± 2. Sužavanje filtra ne vraća na prvu stranicu; `paginate` samo spusti stranicu ako je iznad kraja. „Očisti” vraća stranice na 1. Na širini do 693 px filteri su iza gumba s `aria-expanded`; šire od toga se ladica gasi. To nije prag 768 px izbornika.
+Filteri su na klijentu, prefiks (`startsWith`, `toLowerCase`) za dvoranu, ekipe i natjecanje, a datum je točan lokalni dan. Traka nema polje za `displayId`. `filterGames` i dalje ima `id` (prefiks `displayId`); forma piše samo `date`, `venue`, `homeTeam`, `awayTeam` i `competition`, pa `filters.id` ostaje `''`. Stranice su po 10, prozor je tekuća ± 2. Sužavanje filtra ne vraća na prvu stranicu; `paginate` samo spusti stranicu ako je iznad kraja. „Očisti” vraća stranice na 1. Na širini do 693 px filteri su iza gumba s `aria-expanded`; šire od toga se ladica gasi. To nije prag 768 px izbornika.
 
 Gumbi prihvata i odbijanja na listi su samo kad `canSeeAllGames` nije istina, i samo u prvoj sekciji. Povjerenik s terenskom ulogom odluku donosi s početne.
 
