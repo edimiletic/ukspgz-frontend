@@ -236,6 +236,9 @@ export const canNominateAssistants = (userOrRole?: RoleSource | string | null, c
 export const canSeeAllGames = (userOrRole?: RoleSource | string | null): boolean =>
   isAdminUser(userOrRole) || getRoleNames(userOrRole).some((role) => COMMISSIONER_ROLES.includes(role));
 
+export const hasGameAssignmentRole = (userOrRole?: RoleSource | string | null): boolean =>
+  getRoleNames(userOrRole).some((role) => GAME_ASSIGNMENT_ROLES.includes(role as GameAssignmentRole));
+
 export const canViewFullKontrola = (
   userOrRole?: RoleSource | string | null,
   competition?: string | null

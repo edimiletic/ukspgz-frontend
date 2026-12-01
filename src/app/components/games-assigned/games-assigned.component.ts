@@ -7,7 +7,8 @@ import { FormsModule } from '@angular/forms';
 import { ReasonModalComponent } from "../shared/reason-modal/reason-modal.component";
 import { ConfirmationData, ConfirmationModalComponent } from "../shared/confirmation-modal/confirmation-modal.component";
 import { EditGameModalComponent } from "./edit-game-modal/edit-game-modal.component";
-import { canManageCalendar, canNominateAssistants, canNominateOfficials, canSeeAllGames, canViewFullKontrola, isAdminUser, userHasRole } from '../../model/roles';
+import { canManageCalendar, canNominateAssistants, canNominateOfficials, canSeeAllGames, canViewFullKontrola, hasGameAssignmentRole, isAdminUser, userHasRole } from '../../model/roles';
+import { pendingOwnNominations } from './own-nominations';
 import { KontrolaModalComponent } from "./kontrola-modal/kontrola-modal.component";
 import { KontrolaService } from '../../services/kontrola.service';
 import { ViewKontrolaModalComponent } from "./view-kontrola-modal/view-kontrola-modal.component";
@@ -21,10 +22,11 @@ import { firstValueFrom } from 'rxjs';
   styleUrl: './games-assigned.component.scss'
 })
 export class GamesAssignedComponent implements OnInit {
- // Game arrays
+  // Game arrays
   pendingGames: BasketballGame[] = [];
   confirmedGames: BasketballGame[] = [];
   gameHistory: BasketballGame[] = [];
+  ownPendingGames: BasketballGame[] = [];
   
   // Original data (unfiltered)
   allPendingGames: BasketballGame[] = [];
@@ -144,6 +146,10 @@ isMobileFiltersOpen: boolean = false;
 
   canSeeAllGames(): boolean {
     return canSeeAllGames(this.currentUser);
+  }
+
+  private hasFieldRole(): boolean {
+    return hasGameAssignmentRole(this.currentUser);
   }
 
   canViewGameKontrola(game: BasketballGame): boolean {
@@ -300,18 +306,41 @@ onGameCreated(result: any) {
   loadMyGames() {
     this.isLoading = true;
     this.kontrolaStatusMap.clear();
+    this.ownPendingGames = [];
 
     if (this.canSeeAllGames()) {
-      // If admin, load all games in the system
-            this.basketballGameService.getAllGames().subscribe({
+      let remaining = 1;
+      const done = () => {
+        remaining -= 1;
+        if (remaining === 0) {
+          this.isLoading = false;
+        }
+      };
+
+      if (this.hasFieldRole()) {
+        remaining += 1;
+        this.basketballGameService.getMyAssignments().subscribe({
+          next: (games) => {
+            this.ownPendingGames = pendingOwnNominations(games, this.currentUserId());
+            done();
+          },
+          error: (error) => {
+            console.error('Error loading own nominations:', error);
+            this.showError('Greška pri učitavanju nominacija.');
+            done();
+          }
+        });
+      }
+
+      this.basketballGameService.getAllGames().subscribe({
         next: (response) => {
                     this.categorizeGames(response.games);
-          this.isLoading = false;
+          done();
         },
         error: (error) => {
           console.error('Error loading games:', error);
           this.showError('Greška pri učitavanju utakmica.');
-          this.isLoading = false;
+          done();
         }
       });
     } else {
@@ -398,11 +427,16 @@ onGameCreated(result: any) {
   };
   gameToAccept: BasketballGame | null = null;
 
+  private findGameForResponse(gameId: string): BasketballGame | undefined {
+    return this.ownPendingGames.find(game => game._id === gameId)
+      || this.pendingGames.find(game => game._id === gameId);
+  }
+
   acceptAssignment(gameId: string) {
     if (this.isResponding) {
       return;
     }
-    const game = this.pendingGames.find(g => g._id === gameId);
+    const game = this.findGameForResponse(gameId);
     if (!game) {
       return;
     }
@@ -442,7 +476,7 @@ onGameCreated(result: any) {
   }
 
   rejectAssignment(gameId: string) {
-    const game = this.pendingGames.find(g => g._id === gameId);
+    const game = this.findGameForResponse(gameId);
     if (game) {
       this.gameToReject = game;
       this.rejectionDetails = [

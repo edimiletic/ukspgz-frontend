@@ -81,6 +81,46 @@
 
     <!-- Main Content -->
     <div *ngIf="!isLoading">
+      <!-- Personal nominations for officials who also see the full calendar -->
+      <div class="description" *ngIf="ownPendingGames.length > 0">
+        <h2>Nominacije koje čekaju odluku</h2>
+        <div class="table-container">
+          <table class="table">
+            <thead>
+              <tr>
+                <th>Datum</th>
+                <th>Vrijeme</th>
+                <th>Mjesto</th>
+                <th>Natjecanje</th>
+                <th>Ekipe</th>
+                <th>Moja uloga</th>
+                <th>Akcije</th>
+              </tr>
+            </thead>
+            <tbody>
+              <tr *ngFor="let game of ownPendingGames; trackBy: trackByGameId">
+                <td>{{ formatDate(game.date) }}</td>
+                <td>{{ game.time }}</td>
+                <td>{{ game.venue }}</td>
+                <td>{{ game.competition }}</td>
+                <td>{{ getTeamsDisplay(game) }}</td>
+                <td>{{ getMyRole(game) }}</td>
+                <td>
+                  <div class="action-buttons">
+                    <button class="btn btn-success btn-sm" (click)="acceptAssignment(game._id)" title="Prihvati" [disabled]="isResponding">
+                      <i class="fas fa-check"></i>
+                    </button>
+                    <button class="btn btn-danger btn-sm" (click)="rejectAssignment(game._id)" title="Odbij" [disabled]="isResponding">
+                      <i class="fas fa-times"></i>
+                    </button>
+                  </div>
+                </td>
+              </tr>
+            </tbody>
+          </table>
+        </div>
+      </div>
+
       <!-- Pending Nominations Section -->
       <div class="description">
         <h2 *ngIf="!canSeeAllGames()">Nominacije koje čekaju odluku</h2>

@@ -16,7 +16,8 @@ import { EditGameModalComponent } from "../games-assigned/edit-game-modal/edit-g
 import { AddQuestionModalComponent } from "../exams/add-question-modal/add-question-modal.component";
 import { TimeAbsentModalComponent } from "../time-absent/time-absent-modal/time-absent-modal.component";
 import { ExpensesModalComponent } from "../expenses/expenses-modal/expenses-modal.component";
-import { canManageCalendar, canSeeAllGames, formatRoleLabel, isAdminUser } from '../../model/roles';
+import { canManageCalendar, canSeeAllGames, formatRoleLabel, hasGameAssignmentRole, isAdminUser } from '../../model/roles';
+import { pendingOwnNominations } from '../games-assigned/own-nominations';
 
 @Component({
   selector: 'app-home',
@@ -112,11 +113,15 @@ isExpensesModalOpen = false;
   }
 
   private loadCommissionerDashboard(): void {
-    Promise.allSettled([
+    const loads = [
       this.loadAdminGames(),
       this.loadUserExpenses(),
       this.loadUserAbsences()
-    ]).then((results) => {
+    ];
+    if (hasGameAssignmentRole(this.currentUser)) {
+      loads.push(this.loadOwnPendingCount());
+    }
+    Promise.allSettled(loads).then((results) => {
       const failures = results.filter(result => result.status === 'rejected');
       if (failures.length > 0) {
         this.showError('Neki podaci nisu mogli biti učitani. Molimo pokušajte osvježiti stranicu.');
@@ -178,6 +183,18 @@ isExpensesModalOpen = false;
     this.loadDashboardData();
   }
 
+
+private loadOwnPendingCount(): Promise<void> {
+  return new Promise((resolve, reject) => {
+    this.gameService.getMyAssignments().subscribe({
+      next: (games) => {
+        this.dashboardStats.pendingGames = pendingOwnNominations(games, this.currentUserId()).length;
+        resolve();
+      },
+      error: reject
+    });
+  });
+}
 
 private loadUserGames(): Promise<void> {
   return new Promise((resolve, reject) => {
