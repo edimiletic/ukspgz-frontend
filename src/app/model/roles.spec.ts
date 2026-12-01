@@ -4,6 +4,7 @@ import {
   canNominateAssistants,
   canNominateOfficials,
   canSeeAllGames,
+  hasGameAssignmentRole,
   canViewEligibleOfficials,
   canViewStatistics,
   formatRoleLabel,
@@ -105,6 +106,15 @@ describe('roles', () => {
       expect(canSeeAllGames(sudac)).toBeFalse();
       expect(canViewStatistics(officialsPov)).toBeTrue();
       expect(canViewStatistics(sudac)).toBeFalse();
+    });
+
+    it('prepoznaje sudačku ulogu i kad je korisnik ujedno povjerenik', () => {
+      expect(hasGameAssignmentRole(sudac)).toBeTrue();
+      expect(hasGameAssignmentRole(user(
+        { name: 'Povjerenik za pomoćne suce', competitions: ['3X3'] },
+        { name: 'Pomoćni Sudac' }
+      ))).toBeTrue();
+      expect(hasGameAssignmentRole(calendarPov)).toBeFalse();
     });
 
     it('statističke uloge: pomoćni povjerenik vidi samo pomoćne suce', () => {
