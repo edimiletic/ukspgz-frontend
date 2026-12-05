@@ -6,6 +6,7 @@ import { CommonModule } from '@angular/common';
 import { FormsModule } from '@angular/forms';
 import { BasketballGame } from '../../../model/basketballGame.model';
 import { BasketballGameService } from '../../../services/basketballGame.service';
+import { roundTripTravelRate } from './travel-rate';
 
 @Component({
   selector: 'app-modal-expense-report-details',
@@ -229,16 +230,15 @@ onLocationChange() {
     return;
   }
 
-  // Look up the expense amount from the table
-  const expense = this.travelExpenses[this.startLocation]?.[this.endLocation];
-  
-        
-  if (expense) {
+  const expense = roundTripTravelRate(this.travelExpenses, this.startLocation, this.endLocation);
+
+  if (expense != null) {
     this.expenseData.amount = expense;
     this.expenseData.quantity = 0;
     this.expenseData.unitPrice = 0;
     this.expenseData.description = `${this.startLocation} - ${this.endLocation} (povratno)`;
-      } else {
+    this.clearError();
+  } else {
     this.errorMessage = 'Nema podataka o trošku između odabranih lokacija.';
     this.expenseData.amount = 0;
   }
