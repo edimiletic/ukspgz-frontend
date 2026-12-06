@@ -138,9 +138,12 @@ exam: Exam | null = null;
   }
 
   startTimer(): void {
+    if (this.timerInterval) {
+      clearInterval(this.timerInterval);
+    }
     this.timerInterval = setInterval(() => {
       this.timeRemaining--;
-      
+
       if (this.timeRemaining <= 0) {
         this.timeUp();
       }
@@ -150,6 +153,7 @@ exam: Exam | null = null;
   timeUp(): void {
     if (this.timerInterval) {
       clearInterval(this.timerInterval);
+      this.timerInterval = null;
     }
     this.submitExam(true);
   }
@@ -208,14 +212,21 @@ exam: Exam | null = null;
   }
 
   confirmSubmit(): void {
+    if (this.isSubmitting) {
+      return;
+    }
     this.showConfirmDialog = false;
     this.submitExam(false);
   }
 
   submitExam(autoSubmit: boolean = false): void {
-    if (!this.exam) return;
+    if (!this.exam || this.isSubmitting) return;
 
     this.isSubmitting = true;
+    if (this.timerInterval) {
+      clearInterval(this.timerInterval);
+      this.timerInterval = null;
+    }
 
     // Calculate time spent in minutes
     const endTime = new Date();
@@ -256,6 +267,9 @@ exam: Exam | null = null;
         this.isSubmitting = false;
         console.error('Submit exam error:', err);
         this.error = 'Greška prilikom slanja ispita. Pokušajte ponovo.';
+        if (this.timeRemaining > 0) {
+          this.startTimer();
+        }
       }
     });
   }
