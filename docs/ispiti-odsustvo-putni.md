@@ -22,12 +22,13 @@ Stranica rješavanja zove `GET /exams/:id` (`getExamById`), ne `GET /exams/curre
 
 - Preostalo vrijeme je `expiresAt - sada`. Vidljivi sat je `aria-hidden`; čitač dobiva `timerLiveMessage` na 15, 5 i 1 minuti te na 0. Na 0 klijent sam šalje ispit.
 - Traka napretka je `progressbar` s brojem odgovorenih pitanja.
-- Ručna predaja traži odgovor na svako pitanje. Automatska predaja šalje `null` za prazna.
+- `canSubmit` (sva pitanja imaju odgovor) samo stavlja klasu `ready` na „Pošalji ispit”. Gumb nije `disabled` zbog praznih polja. Dijalog „Potvrda slanja ispita” upozorava da će neodgovorena pitanja biti „netočni odgovori”, ali `confirmSubmit` ne gleda `canSubmit`. `POST` šalje `null`. Pregled `null` i dalje tretira kao neodgovoreno, ne kao netočno. Vidi [Pregled odgovora](#pregled-odgovora). U tom dijalogu je prolaz `passingScore` / `questions.length`. Stranica rezultata i dalje fiksira `/25`.
+- `submitExam` staje samo ako `exam` fali. Ne gleda `isSubmitting`. „Pošalji ispit” i „Izađi” jesu `disabled` dok traje slanje, a gumb „Pošalji ispit” u dijalogu nije. `timeUp` zove `submitExam(true)` bez te provjere i ne gasi otvoreni dijalog. Istek dok je dijalog otvoren, ili dok prvi `POST` još traje, pošalje drugi `POST /exams/submit`. Pad prvog vrati `isSubmitting` na `false` i pokaže „Greška prilikom slanja ispita. Pokušajte ponovo.”
 - Odgovori se pišu u `sessionStorage` pod ključem `exam-answers-{examId}`. Osvježavanje kartice ih vrati. Kvote i privatni način se gutaju. `timeSpent` u minutama mjeri se od otvaranja komponente, ne od `createdAt` ispita, pa nastavak nakon izlaska ne zbraja prijašnje sjedenje.
-- Predaja je `POST /exams/submit` s `{ examId, answers, timeSpent }`. Uspjeh briše spremljene odgovore i otvara `/exams/result/:id`.
+- Predaja je `POST /exams/submit` s `{ examId, answers, timeSpent }`. Uspjeh briše spremljene odgovore i otvara `/exams/result/:id`. To je jedino mjesto koje briše ključ.
 - Na širini do 768 px mreža pitanja je skrivena dok korisnik ne uključi „Prikaži pitanja”. Oznaka gumba (`questionNavLabel`) kaže je li pitanje trenutno, odgovoreno ili neodgovoreno. Odabir pitanja sklapa mrežu.
 
-Izlazak na `/exams` ne predaje ispit. Aktivan ispit se može nastaviti dok ne istekne.
+„Izađi” otvara „Potvrda izlaska”. Tekst kaže „Sav napredak će biti izgubljen.” `confirmExit` samo gasi interval i ide na `/exams`. `sessionStorage` ostaje, pa povratak na isti `/exams/take/:id` vrati odgovore. Sat i dalje čita `expiresAt`. Nema `canDeactivate`: povratak preglednika preskače dijalog i ispit se ne predaje. Aktivan ispit se može nastaviti dok ne istekne.
 
 ### Rezultat
 
@@ -91,7 +92,51 @@ Pregled povjerenika i admina po zadanom filtrira ulogu `Sudac`. Filter uloge nud
 - Na već započetom odsustvu početak je zaključan. Na završenom je zaključan i kraj. Kraj ne smije biti prije početka. Razlog nije obavezan.
 - `POST /absence` šalje `startDate`, `endDate`, `userPersonalCode`, opcionalni `reason`. `PUT /absence/:id` ne mijenja osobni broj.
 
-Ako API na brisanje vrati tekst `cannot delete active`, `cannot delete past`, `Access denied` ili `not found`, klijent ga prevodi u hrvatsku poruku. Inače prikazuje `error.error` kako jest.
+### Tri tablice
+
+`categorizeAbsences` dijeli i vlastita i nadzirana odsustva. „Danas” je lokalna ponoć. Početak se prije usporedbe spusti na ponoć tog lokalnog dana, kraj na 23:59:59.999.
+
+| Sekcija | Uvjet | Sort |
+| --- | --- | --- |
+| Buduća odsustva | početak > danas | `startDate` uzlazno |
+| Trenutna odsustva | početak ≤ danas i kraj ≥ danas | `startDate` uzlazno |
+| Prošla odsustva | ostalo | `endDate` silazno |
+
+Urediti i obrisati i dalje gleda `isPastAbsence`: kraj na lokalnoj ponoći nije prije današnje ponoći. Zadnji kalendarski dan ostaje u „Trenutna odsustva” i ostaje uredljiv. Kartica na `/home` kraj ne gura na kraj dana. Vidi [Uloge, rute, korisnici, popis utakmica i nominacije](uloge-i-nominacije.md).
+
+Svaka tablica ima 10 redova, prozor ± 2. Svaka izmjena filtera (`updatePagination`) vraća sve tri stranice na 1. Na širini do 693 px filteri su iza gumba s `aria-expanded`. „Očisti” na toj širini i zatvara ladicu. Šire od 693 px resize je gasi.
+
+| Filter | Pravilo |
+| --- | --- |
+| ID | podniz `displayId` (`includes`), ne prefiks kao na popisu utakmica |
+| Korisnik | podniz `userName`, samo u nadzoru. Red bez `userName` ostaje |
+| Uloga | točan naziv u `userRole` razdvojenom zarezom. Vlastiti red (`userPersonalCode`) preskače filter. Zadano `Sudac` kad je nadzor |
+| Početak i kraj | točan lokalni dan, ne raspon. Ako su oba upisana, oba moraju odgovarati |
+
+Datumi u `POST /absence` i `PUT /absence/:id` su `YYYY-MM-DD` iz polja. Uređivanje u polje stavlja prvih 10 znakova ako niz tako počinje (`formatDateForInput`), pa se dan ne reže preko `toISOString` kao na obrascu korisnika. Razlog se trim-a; prazan se ne šalje. Započeto odsustvo ne šalje `startDate` (kraj ne smije biti prije danas, `min` je današnji datum). Završeno šalje samo razlog. `isFormValid` tad prolazi i bez datuma. `save` ne šalje drugi poziv dok je `isSubmitting`.
+
+### Poruke greške
+
+Izvor je string `error.error.error`. Poznati podniz ima prednost pred statusom. Nepoznat string se prikazuje kako jest. Bez stringa ostaje status, pa generička rečenica. Toast uspjeha traje 5 s, toast greške 7 s.
+
+`invalid date` na `POST` i `PUT` daje „Neispravni datumi. Molimo provjerite unos.” Status 400 bez tog teksta daje „Neispravni podaci. Molimo provjerite unos.”
+
+| Poziv | Uvjet | Rečenica |
+| --- | --- | --- |
+| `POST` | `already exists`, `overlaps` ili 409 | „Već postoji odsustvo za odabrani vremenski period.” |
+| `POST` | `past date` | „Ne možete kreirati odsustvo za prošli datum.” |
+| `POST` | `Access denied` ili 403 | „Nemate dozvolu za kreiranje odsustva.” |
+| `PUT` | `already exists`, `overlaps` ili 409 | „Odabrani vremenski period se preklapa s postojećim odsustvom.” |
+| `PUT` | `past date` | „Ne možete ažurirati odsustvo za prošli datum.” |
+| `PUT` | `Access denied` ili 403 | „Nemate dozvolu za ažuriranje odsustva.” |
+| `PUT` | `not found` ili 404 | „Odsustvo nije pronađeno.” |
+| `DELETE` | `cannot delete active` | „Ne možete obrisati aktivno odsustvo.” |
+| `DELETE` | `cannot delete past` | „Ne možete obrisati završeno odsustvo.” |
+| `DELETE` | `Access denied` ili 403 | „Nemate dozvolu za brisanje odsustva.” |
+| `DELETE` | `not found` ili 404 | „Odsustvo nije pronađeno.” |
+| `DELETE` | 400 bez tog teksta | „Ne možete obrisati ovo odsustvo.” |
+
+Inače: „Greška pri kreiranju odsustva. Molimo pokušajte ponovo.” Ista rečenica postoji za ažuriranje i za brisanje.
 
 Odsustvo ulazi u nominaciju: dan unutar raspona čini osobu nedostupnom, a modal kraj dana gura na 23:59:59. Kartica na `/home` (`activeAbsences`) uspoređuje `startDate` i `endDate` sa satom bez tog pomaka. Vidi [Uloge, rute, popis utakmica i nominacije](uloge-i-nominacije.md).
 

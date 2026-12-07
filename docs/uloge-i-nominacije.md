@@ -167,6 +167,23 @@ Podjela je `categorizeGames`. Usporedba „prošla / nadolazi” je lokalni datu
 
 Odbijena utakmica koja tek treba biti odigrana službenoj osobi je u povijesti, ne u sandučiću. Otkazana utakmica u budućnosti povjereniku ostaje među nadolazećima; bedž je „Otkazano”. `Scheduled` u prošlosti, kad se vide sve utakmice, piše „Odigrano”.
 
+### Natpis statusa
+
+`gameStatusDisplay` ne čita isto polje za oba gledatelja. Sekcije i dalje idu po datumu i `assignmentStatus`, ne po ovom natpisu. Usporedba „prošla” je `gameDateTime`: `new Date(date)`, pa lokalni `setHours` iz `time`.
+
+| Gledatelj | Izvor | Natpis | Klasa |
+| --- | --- | --- | --- |
+| Vidi sve, `Scheduled` i prošla | `status` | Odigrano | `status-accepted` |
+| Vidi sve, `Scheduled` | `status` | Zakazano | `status-pending` |
+| Vidi sve, `Ongoing` | `status` | U tijeku | `status-pending` |
+| Vidi sve, `Completed` | `status` | Završeno | `status-accepted` |
+| Vidi sve, `Cancelled` | `status` | Otkazano | `status-rejected` |
+| Službena osoba, `Pending` | vlastiti `assignmentStatus` | Na čekanju | `status-pending` |
+| Službena osoba, `Accepted` | vlastiti `assignmentStatus` | Prihvaćeno | `status-accepted` |
+| Službena osoba, `Rejected` | vlastiti `assignmentStatus` | Odbijeno | `status-rejected` |
+
+Službenoj osobi otkazana ili već odigrana utakmica i dalje piše „Prihvaćeno” ako je dodjela `Accepted`. Bez vlastite dodjele, ili s `assignmentStatus` izvan ta tri, natpis je sirovi `game.status`, a klasa je prazna. Nepoznat `status` u pregledu svih ostaje engleski niz i prazna klasa.
+
 Filteri su na klijentu, prefiks (`startsWith`, `toLowerCase`) za dvoranu, ekipe i natjecanje, a datum je točan lokalni dan. Traka nema polje za `displayId`. `filterGames` i dalje ima `id` (prefiks `displayId`); forma piše samo `date`, `venue`, `homeTeam`, `awayTeam` i `competition`, pa `filters.id` ostaje `''`. Stranice su po 10, prozor je tekuća ± 2. Sužavanje filtra ne vraća na prvu stranicu; `paginate` samo spusti stranicu ako je iznad kraja. „Očisti” vraća stranice na 1. Na širini do 693 px filteri su iza gumba s `aria-expanded`; šire od toga se ladica gasi. To nije prag 768 px izbornika.
 
 Gumbi prihvata i odbijanja na listi su samo kad `canSeeAllGames` nije istina, i samo u prvoj sekciji. Povjerenik s terenskom ulogom odluku donosi s početne.
@@ -181,7 +198,11 @@ Na novoj utakmici modalov `canManageCalendar()` vraća `true`, pa su detalji otk
 
 Vrijeme je `app-time-select`: sat `00`–`23` i minuta `00`–`59`. U formu ide `HH:MM` tek kad su oba odabrana. Jedna prazna strana piše `''`, pa `gameFormError` vraća „Vrijeme je obavezno.” `writeValue` prihvaća samo `/^([01]\d|2[0-3]):([0-5]\d)$/`. Drugi oblik (prazno, sekunde) briše oba izbornika.
 
-Korak 1 prolazi `gameFormError` (natjecanje, različite ekipe, datum, vrijeme, mjesto). Ako korisnik ne nominira, „Spremi” / „Kreiraj utakmicu” odmah sprema. Inače „Dalje” otvara korak 2. Najraniji datum je danas, osim adminu na uređivanju (`getMinDate` prazan). Status (`Scheduled`, `Ongoing`, `Completed`, `Cancelled`) ide samo u `PUT`. Kreiranje ga ne šalje.
+Korak 1 prolazi `gameFormError` (natjecanje, različite ekipe, datum, vrijeme, mjesto). Ako korisnik ne nominira, „Spremi” / „Kreiraj utakmicu” odmah sprema. Inače „Dalje” otvara korak 2. Najraniji datum je danas, osim adminu na uređivanju (`getMinDate` prazan).
+
+Status se crta samo pri uređivanju: `Scheduled` Zakazano, `Ongoing` U tijeku, `Completed` Završeno, `Cancelled` Otkazano. Kreiranje polje ne crta i u `POST` ga ne šalje. Na `PUT` status ide samo unutar `canManageCalendar()` za tu ligu. Inače je cijeli korak 1 `disabled`, pa tko smije samo nominirati status ne mijenja. `Cancelled` na klijentu ne seli red; nakon ponovnog učitavanja buduća otkazana utakmica i dalje je među nadolazećima. Vidi [Natpis statusa](#natpis-statusa).
+
+`notes` („Napomene”) nije u `gameFormError`. Trim ide u `POST` i u `PUT`, uključujući prazan string. Popis, početna i bedž `notes` ne crtaju.
 
 Kreiranje: `POST /basketball-games`, zatim redom `POST /basketball-games/:id/assign-referee`. Pad jedne dodjele ne ruši utakmicu; poruka navede uloge koje nisu dodijeljene. Uređivanje prvo skida, mijenja poziciju i dodaje, pa tek onda šalje `PUT` ako korisnik smije kalendar. Pad `PUT`-a ostavlja već promijenjene dodjele. Pad `DELETE .../remove-referee/:assignmentId` ili nove dodjele prekida ostatak i javlja „Greška pri ažuriranju utakmice.” Promjena samo pozicije (`PATCH .../referee-assignment/:assignmentId`) koja padne ostaje `console.warn` i ne prekida spremanje.
 
