@@ -112,6 +112,9 @@ export class EditGameModalComponent implements OnInit, OnChanges {
     refereeAssignments?: Array<{ userId: any; assignmentStatus: string }>;
   }> = [];
   private loadedScheduleDate = '';
+  private refereesLoaded = false;
+  private pendingAvailabilityClear = false;
+  private refereeLoadId = 0;
 
   constructor(
     private basketballGameService: BasketballGameService,
@@ -328,26 +331,63 @@ export class EditGameModalComponent implements OnInit, OnChanges {
   }
 
   loadReferees() {
+    const loadId = ++this.refereeLoadId;
     this.isLoadingReferees = true;
+    this.refereesLoaded = false;
     this.userService.getReferees().subscribe({
       next: (referees) => {
+        if (loadId !== this.refereeLoadId) {
+          return;
+        }
         this.availableReferees = {
           sudci: referees.filter(ref => userHasRole(ref, 'Sudac')),
           delegati: referees.filter(ref => userHasRole(ref, 'Delegat')),
           pomocniSudci: referees.filter(ref => userHasRole(ref, 'Pomoćni Sudac')),
           kontrolori: referees.filter(ref => userHasRole(ref, 'Kontrolor'))
         };
-        this.isLoadingReferees = false;
-        if (this.currentStep === 2) {
-          this.initializeAvailabilityArrays();
-        }
+        this.refereesLoaded = true;
+        void this.finishRefereeLoad(loadId);
       },
       error: (error) => {
+        if (loadId !== this.refereeLoadId) {
+          return;
+        }
         console.error('Error loading referees:', error);
         this.errorMessage = 'Greška pri učitavanju sudaca.';
         this.isLoadingReferees = false;
       }
     });
+  }
+
+  private async finishRefereeLoad(loadId: number): Promise<void> {
+    try {
+      if (loadId !== this.refereeLoadId) {
+        return;
+      }
+      if (this.currentStep === 2) {
+        await this.initializeAvailabilityArrays();
+        if (loadId !== this.refereeLoadId) {
+          return;
+        }
+      }
+      if (!this.pendingAvailabilityClear) {
+        return;
+      }
+      this.pendingAvailabilityClear = false;
+      if (this.gameForm.date && this.gameForm.time) {
+        await this.refreshAvailability();
+        if (loadId !== this.refereeLoadId) {
+          return;
+        }
+      } else {
+        this.updateAvailableReferees();
+      }
+      this.clearUnavailableSelections();
+    } finally {
+      if (loadId === this.refereeLoadId) {
+        this.isLoadingReferees = false;
+      }
+    }
   }
 
   private assignmentUserId(assignment: { userId: any }): string {
@@ -972,6 +1012,7 @@ this.currentStep = 1;
    this.allAbsences = [];
    this.gamesOnSelectedDate = [];
    this.loadedScheduleDate = '';
+   this.pendingAvailabilityClear = false;
  }
 
  // Get minimum date (for editing, we allow past dates since the game might have already happened)
@@ -1049,6 +1090,14 @@ this.currentStep = 1;
  }
 
  private clearUnavailableSelections() {
+   // An empty roster means the referee list has not arrived yet. Treating that
+   // as "everyone is unavailable" drops delegat and kontrolor, who are optional
+   // and would then be removed on save.
+   if (!this.refereesLoaded) {
+     this.pendingAvailabilityClear = true;
+     return;
+   }
+
    // Clear sudci selections if referee is no longer available
    this.selectedReferees.sudci.forEach((sudac, index) => {
      if (sudac.userId) {
