@@ -57,13 +57,36 @@ Prijavljeni korisnik mijenja lozinku iz izbornika u zaglavlju („Promijeni lozi
 
 ## Obavijesti
 
-Model i ikone su u `src/app/model/notification.model.ts`. `displayNotificationMessage` skida emoji i steže razmake. Ikona `ASSIGNMENT_RESPONSE` gleda tekst: „odbio” je odbijanje, „prihvatio” je prihvat, inače je odgovor. Cilj je `notificationTargetRoute`: `travelExpenseId` vodi na `/expenses/:id` i ima prednost pred `gameId`, koji vodi na `/assigned`. Bez oba id-a klik ostaje na stranici.
+Model i ikone su u `src/app/model/notification.model.ts`. `displayNotificationMessage` skida emoji i steže razmake. Ikona `ASSIGNMENT_RESPONSE` gleda tekst: „odbio” je odbijanje, „prihvatio” je prihvat, inače je odgovor. Cilj je `notificationTargetRoute`: `travelExpenseId` vodi na `/expenses/:id` i ima prednost pred `gameId`, koji vodi na `/assigned`. Id može biti string, broj ili objekt s `_id` ili `id`. Bez oba id-a klik ostaje na stranici.
+
+### Tipovi
+
+Zaglavlje crta samo tekst poruke. Stranica `/notifications` uz to crta natpis retka. Stavka filtra i natpis retka nisu isti niz za svaki tip. Nepoznat `type` u retku ostaje sirovi niz, a ikona je `fa-bell`.
+
+| `type` | Stavka filtra | Natpis retka | Ikona |
+| --- | --- | --- | --- |
+| `GAME_ASSIGNMENT` | Nominacije | Nominacija | `fa-basketball-ball` |
+| `GAME_CREATED` | Nova utakmica | Nova utakmica | `fa-calendar-plus` |
+| `ASSIGNMENT_RESPONSE` | Odgovori na nominacije | Odgovor na nominaciju | `fa-check`, `fa-times` ili `fa-reply` |
+| `ASSIGNMENT_RELEASED` | Povučene nominacije | Nominacija povučena | `fa-undo` |
+| `GAME_SCHEDULE_CHANGED` | Promjena termina | Promjena termina | `fa-clock` |
+| `ASSIGNMENT_REMOVED` | Skinut s utakmice | Skinut s utakmice | `fa-user-minus` |
+| `COLLEAGUE_REPLACED` | Zamjena kolege | Zamjena kolege | `fa-exchange-alt` |
+| `NOMINATION_EXPIRED` | Nominacija istekla | Nominacija istekla | `fa-hourglass-end` |
+| `EXPENSE_APPROVED` | Izvješće odobreno | Izvješće odobreno | `fa-check-circle` |
+| `EXPENSE_REJECTED` | Izvješće odbijeno | Izvješće odbijeno | `fa-times-circle` |
+
+„Odgovori na nominacije” u filtru vidi se samo adminu i `Povjereniku za službene osobe` (`seesAssignmentResponses`). To je `getCurrentUser`: ako je korisnik već u memoriji, novog `GET /me` nema. Pad tog poziva sakrije stavku. Red koji stigne s tim tipom i dalje dobije natpis „Odgovor na nominaciju”.
+
+Vrijeme je lokalno, ista granica u zaglavlju i na stranici, ali nije zajednička funkcija. Ispod 60 s: „Prije nekoliko sekundi”. Ispod 60 min: „Prije N min”. Ispod 24 h: „Prije Nh”. Inače „Prije N dana”. Budući `createdAt` pada u prvu rečenicu. Nevaljan datum ne prolazi nijednu usporedbu i ispiše „Prije NaN dana”.
 
 Na `!isPlatformBrowser` `NotificationService` ne zove API: popis je `[]`, nepročitanih je 0, a oznake pročitanosti ništa ne mijenjaju. Ta grana ide s istim SSR ulazom koji build ne pokreće.
 
 ### Zaglavlje
 
-`HeaderComponent` na učitavanju zove `GET /notifications` i `GET /notifications/unread-count`, pa isto svakih 30 s. Padajući izbornik drži prvih pet iz tog odgovora. Oznaka gumba za čitač ekrana uključuje broj nepročitanih. Klik prvo ide na cilj, pa `PATCH /notifications/:id/read` ako još nije pročitana. „Označi sve” zove `PATCH /notifications/mark-all-read`.
+`HeaderComponent` na učitavanju zove `GET /notifications` i `GET /notifications/unread-count`, pa isto svakih 30 s. Padajući izbornik drži prvih pet iz tog odgovora. `aria-label` gumba je fiksno „Obavijesti”. Getter `notificationsAriaLabel` (broj nepročitanih u rečenici) predložak ne zove. Broj je bedž; iznad 99 piše `99+`. Klik prvo ide na cilj, pa `PATCH /notifications/:id/read` ako još nije pročitana. „Označi sve” zove `PATCH /notifications/mark-all-read`. Pad tog poziva ništa ne javlja i lokalni niz ne dira.
+
+Klik izvan `.notification-dropdown` i `.user-dropdown` zatvara oba izbornika. Otvaranje jednog zatvara drugi.
 
 Pad tog `forkJoin` ostavlja već pristigli niz. Broj nepročitanih tada broji lokalno (`!isRead`). Prvi pad ostavlja prazan niz i broj 0.
 
@@ -73,13 +96,13 @@ Gumb izbornika i gumb obavijesti imaju `aria-expanded`. Dok je `true`, Escape u 
 
 ### Stranica `/notifications`
 
-`GET /notifications/all?page&limit=20`, plus `type` i `unread=true` kad su filteri uključeni. Stranica je serverska, prozor ± 2. Stavka „Odgovori na nominacije” (`ASSIGNMENT_RESPONSE`) vidi se adminu i `Povjereniku za službene osobe`.
+`GET /notifications/all?page&limit=20`, plus `type` i `unread=true` kad su filteri uključeni. Stranica je serverska, prozor ± 2. Svaka izmjena filtra ili „Očisti” vraća na stranicu 1 i šalje novi poziv. `applyFilters` na komponenti postoji i ništa ga ne zove: klijent vraćenu stranicu ne filtrira drugi put.
 
-Klik na nepročitanu prvo zove `PATCH /notifications/:id/read` i na cilj ide tek nakon uspjeha. Već pročitana odmah ide na cilj. Odabir „Označi kao pročitano” šalje `PATCH /notifications/mark-multiple-read` s `{ notificationIds }` samo za nepročitane u odabiru.
+Klik na nepročitanu prvo zove `PATCH /notifications/:id/read` i na cilj ide tek nakon uspjeha. Već pročitana odmah ide na cilj. „Odaberi sve” uzima `_id` samo tekuće stranice. Promjena stranice odabir ne briše. „Označi kao pročitano” u `{ notificationIds }` stavlja samo nepročitane id-eve koji su u trenutnom nizu, pa odabir s prethodne stranice ne ode u `PATCH /notifications/mark-multiple-read`. Ako na tekućoj stranici nema takvog id-a, javlja „Nema nepročitanih obavještenja u odabiru.” i odabir ostaje. Uspjeh isprazni cijeli odabir.
 
-„Označi sve kao pročitano” gleda nepročitane na tekućoj stranici. Ako ih na njoj nema, javlja „Nema nepročitanih obavještenja.” i API se ne zove, iako druge stranice mogu imati nepročitane. Kad se pozove, `mark-all-read` označava cijeli sandučić, a klijent lokalno prekriži samo redove koje drži.
+„Označi sve kao pročitano” gleda nepročitane na tekućoj stranici. Gumb je `disabled` samo kad je ta stranica prazna, ne kad su svi retci već pročitani. Ako nepročitanih na njoj nema, javlja „Nema nepročitanih obavještenja.” i API se ne zove, iako druge stranice mogu imati nepročitane. Kad se pozove, `mark-all-read` označava cijeli sandučić, a klijent lokalno prekriži samo redove koje drži. Toast uspjeha traje 5 s, toast greške 7 s.
 
-Gumb za skupno brisanje u predlošku je zakomentiran. `deleteSelected` i dalje postoji i, da se pozove, javlja da brisanje dolazi u sljedećoj verziji. `DELETE /notifications/:id` je na servisu; stranica ga ne zove.
+Gumb za skupno brisanje u predlošku je zakomentiran. `deleteSelected` i dalje postoji i, da se pozove, javlja da brisanje dolazi u sljedećoj verziji. `DELETE /notifications/:id` i `POST /notifications` (`createNotification`) su na servisu; nijedan ekran ih ne zove.
 
 ## Zamke
 

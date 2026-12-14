@@ -145,7 +145,13 @@ Pri uređivanju, `Pending` i `Accepted` dodjele ostaju u padajućem izborniku i 
 
 `assignedOfficialFromNomination` od populate-anog `userId` složi privremeni zapis. Ako ime nije stiglo, prikaz je „Nominirana osoba”. `optionsWithSelected` taj zapis stavi na vrh ako ga filtrirana lista nema. `clearUnavailableSelections` na promjenu datuma ili vremena briše samo novi odabir; dodjelu koja je već na ovoj utakmici ne dira.
 
-Povijest odbijanja je `GET /basketball-games/:id/rejection-history`. Brojevi odbijanja su `GET /basketball-games/rejection-counts`.
+Uz datum i vrijeme, natpis „(N nedostupno zbog odsustva ili drugih utakmica)” broji suce i delegate koji ne prolaze tu provjeru. Bez datuma i vremena broj je 0 i natpis se ne crta. Kontrolor taj broj nema.
+
+### Odbijene nominacije
+
+Na postojećoj utakmici modal zove `GET /basketball-games/:id/rejection-history`. Nova utakmica poziv ne šalje. Pad ili prazan `rejections` ostavlja prazan niz i ne javlja grešku. Blok „Odbijene nominacije” je samo na koraku 2, a korak 2 postoji samo kad `shouldShowNominations()` (`canNominateOfficials` za tu ligu). Povjerenik natjecanja koji ne nominira i dalje pošalje GET čim otvori postojeću utakmicu, ali ostaje na koraku 1 i popis ne vidi.
+
+Red je ime, prezime, `role` i `reason`. `rejectedAt` ide kroz `formatRejectionWhen` (`hr-HR`, dan, mjesec, godina, sat, minuta). Nevaljan datum izostavi vrijeme. `position` je na modelu i ne crta se. Redoslijed je onaj iz odgovora. `canViewNominationAudit` je isti uvjet kao `canNominateOfficials` i modal ga ne zove. `canAssignGameRole` isto nije vezan na izbornik. Brojevi odbijanja za statistiku su poseban poziv, `GET /basketball-games/rejection-counts`.
 
 ## Popis utakmica
 
@@ -220,13 +226,30 @@ Backdrop, Escape, „Odustani” i gumb za zatvaranje zovu `closeModal`. Nema us
 | --- | --- | --- | --- | --- |
 | Admin | sve, bez vlastitih dodjela | prvih 100, „na čekanju” = `Predano` | prvih 100, natpis „Aktivna odsustva” | `GET /users` za broj korisnika |
 | Povjerenik | isto | isto | `GET /absence/my`, natpis „Vaša odsustva” | ako ima i terensku ulogu: `my-assignments` za sandučić i vlastiti pokušaji ispita |
-| Službena osoba | samo `my-assignments` | vlastiti, „na čekanju” = `Predano` ili `Odbijeno` | vlastita | zadnji ispit kao `score/25`, zadnja dva pokušaja |
+| Službena osoba | samo `my-assignments` | vlastiti, „na čekanju” = `Predano` ili `Odbijeno` | vlastita | zadnji ispit kao `score/25`; dva pokušaja se spreme i ne crtaju |
 
-Adminu je „Nadolazeće utakmice” broj s datumom u budućnosti, a „Završene utakmice” broj prošlih u tom istom odgovoru. Popis „Najnovije aktivnosti” je pet redova po `createdAt`, pa `date`. Službenoj osobi je „Potvrđene utakmice” broj prihvaćenih koje nisu prošle, a nedavne utakmice su tri prošle prihvaćene.
+Adminu je „Nadolazeće utakmice” broj s datumom u budućnosti, a „Završene utakmice” broj prošlih u tom istom odgovoru. Popis aktivnosti adminu je pet redova po `createdAt`, pa `date`, pod naslovom „Najnovije utakmice”. Službenoj osobi je „Potvrđene utakmice” broj prihvaćenih koje nisu prošle, a „Vaše utakmice” su tri prošle prihvaćene. Povjerenik vuče istih pet redova kao admin (`summarizeOverviewGames`), ali naslov i prazan tekst ostaju „Vaše utakmice” i „Nemate nedavnih utakmica”.
 
-Aktivno odsustvo na kartici je `startDate <= sada <= endDate` bez pomaka kraja na 23:59:59. Datum kraja koji API vrati kao ponoć UTC može ispasti s kartice iako modal nominacije taj dan još broji. Vidi [Ispiti, odsustvo i putni nalozi](ispiti-odsustvo-putni.md).
+Natpis na tom popisu je `homeGameStatusText`, ne bedž s popisa utakmica. `Completed` je „Završeno”, `Cancelled` „Otkazano”, `Ongoing` „U tijeku”. `Scheduled` i nepoznat status gledaju datum: „Nadolazi” kad je `gameDateTime` veći ili jednak sada, inače „Završeno”. Klasa je `status-upcoming` ili `status-completed` po istoj granici, ne `status-pending` / `status-accepted` / `status-rejected`. `status-ongoing` ostaje samo kad datum utakmice nije valjan.
 
-Pad jednog poziva ostavlja ostale brojke i javlja „Neki podaci nisu mogli biti učitani.” Pad `GET /me` na ulasku otvara „Pokušaj ponovo”. Pozdrav je po lokalnom satu: do 12 „Dobro jutro”, do 18 „Dobar dan”, inače „Dobra večer”.
+Aktivno odsustvo na kartici je `startDate <= sada <= endDate` bez pomaka kraja na 23:59:59. Datum kraja koji API vrati kao ponoć UTC može ispasti s kartice iako modal nominacije taj dan još broji. Vidi [Ispiti, odsustvo i putni nalozi](ispiti-odsustvo-putni.md). Traka se crta samo kad taj niz nije prazan. Adminu je naslov „Trenutna odsustva sudaca” i ispred datuma ide `userName`. Svima ostalima, uključujući povjerenika, naslov je „Vaše trenutno odsustvo” i ime se ne crta. Datum je `hr-HR`; prazan string je „N/A”.
+
+Kartica naloga na dnu vidi se samo adminu (`*ngIf="isAdmin"`). `recentExpenses` se i dalje puni: službenoj osobi tri retka po `updatedAt` ili `createdAt`, pregledu pet po `submittedAt` ili `createdAt`. `recentExamAttempts` (dva najnovija po `completedAt`) isto se spremi i ne crta. Broj „Zadnji rezultat ispita” vidi terenska uloga, fiksno `/25`, a `score` koji fali je 0. Admin ploča ne zove `GET /exams/attempts`, pa admin koji je ujedno sudac, delegat ili kontrolor i dalje vidi `0/25`. Povjerenik s terenskom ulogom pokušaje vuče.
+
+Pad jednog poziva ostavlja ostale brojke i javlja „Neki podaci nisu mogli biti učitani.” Pad `GET /me` na ulasku otvara „Pokušaj ponovo”. Pozdrav je po lokalnom satu: do 12 „Dobro jutro”, do 18 „Dobar dan”, inače „Dobra večer”, pa ime. Bedž je `formatRoleLabel`: imena uloga odvojena zarezom, ili „Korisnik” ako ih nema. Tekst ispod pozdrava je `welcomeMessage`. Admin uvijek dobije „Dobrodošli u administratorski panel. Ovdje možete upravljati svim aspektima sustava.”, i kad ima druge uloge. Inače se spoje mogućnosti koje drži: „dogovarati kalendar natjecanja”, „slati nominacije službenim osobama”, „pratiti svoje utakmice, troškove i ispite”. Jedna: „Ovdje možete …”. Više njih ide zarezom i „i”. Bez ijedne: „Dobrodošli u portal.”
+
+### Brze akcije
+
+| Gumb | Tko ga vidi | Što radi |
+| --- | --- | --- |
+| Novi putni nalog | svi | isti `expenses-modal` kao na `/expenses` |
+| Prijavi odsustvo | nije admin i `canSeeAllGames` nije istina | modal odsustva; uspjeh javlja „Odsustvo je uspješno kreirano!” i ponovo vuče ploču |
+| Pokreni ispit | isti uvjet | `POST /exams/generate`, pa odmah `/exams/take/:id`. Ne gleda tekući ispit. Dok poziv traje, `isLoading` sakrije ploču. Tekst je `error.error.error`, inače „Greška prilikom kreiranja ispita. Pokušajte ponovo.” |
+| Pregled dokumenata | svi | `/documents` |
+| Kreiraj utakmicu | `canManageCalendar` | modal utakmice |
+| Dodaj pitanje | samo admin | modal pitanja |
+
+Povjerenik, i kad ima terensku ulogu, nema „Prijavi odsustvo” ni „Pokreni ispit”. To radi sa stranica `/absence` i `/exams`. „Pokreni ispit” na početnoj ne čeka sekundu i ne gleda `expiresAt`, za razliku od gumba na `/exams`.
 
 ## Dijalozi
 
