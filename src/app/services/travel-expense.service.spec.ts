@@ -55,6 +55,26 @@ describe('TravelExpenseService', () => {
     req.flush({ expenses: [{ id: 'e1' }], total: 1, currentPage: 1, totalPages: 1 });
   });
 
+  it('spaja sve stranice naloga', () => {
+    service.getAllTravelExpenses().subscribe(list => {
+      expect(list.map(item => item.id)).toEqual(['e1', 'e2']);
+    });
+    http.expectOne(`${base}?page=1&limit=100`).flush({
+      expenses: [{ id: 'e1' }],
+      total: 2,
+      currentPage: 1,
+      totalPages: 2
+    });
+    const second = http.expectOne(`${base}?page=2&limit=100`);
+    expect(second.request.method).toBe('GET');
+    second.flush({
+      expenses: [{ id: 'e2' }],
+      total: 2,
+      currentPage: 2,
+      totalPages: 2
+    });
+  });
+
   it('dohvaća moje naloge u browseru', () => {
     service.getCurrentUserTravelExpenses().subscribe(list => {
       expect(list.length).toBe(1);

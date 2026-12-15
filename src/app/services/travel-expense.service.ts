@@ -1,8 +1,8 @@
 import { TravelExpenseFilters, TravelExpense, EligibleTravelGame } from './../model/travel-expense.model';
 import { Injectable, Inject, PLATFORM_ID } from '@angular/core';
 import { HttpClient, HttpParams } from '@angular/common/http';
-import { Observable, of } from 'rxjs';
-import { map } from 'rxjs/operators';
+import { EMPTY, Observable, of } from 'rxjs';
+import { expand, map, reduce } from 'rxjs/operators';
 import { isPlatformBrowser } from '@angular/common';
 import { environment } from '../../environments/environment';
 
@@ -18,6 +18,8 @@ interface PaginatedTravelExpenses {
 })
 export class TravelExpenseService {
   private apiUrl = environment.apiUrl;
+  private readonly pageSize = 100;
+  private readonly maxPages = 100;
 
   constructor(
     private http: HttpClient,
@@ -39,23 +41,15 @@ export class TravelExpenseService {
     return this.http.post<TravelExpense>(`${this.apiUrl}/travel-expense`, formData);
   }
 
-  getCurrentUserTravelExpenses(page = 1, limit = 100): Observable<TravelExpense[]> {
+  getCurrentUserTravelExpenses(): Observable<TravelExpense[]> {
     if (!isPlatformBrowser(this.platformId)) {
       return of([]);
     }
-    return this.http
-      .get<PaginatedTravelExpenses>(`${this.apiUrl}/travel-expense/my`, {
-        params: this.pageParams(page, limit)
-      })
-      .pipe(map((body) => this.unwrapExpenses(body)));
+    return this.collectPages(`${this.apiUrl}/travel-expense/my`);
   }
 
-  getAllTravelExpenses(page = 1, limit = 100): Observable<TravelExpense[]> {
-    return this.http
-      .get<PaginatedTravelExpenses>(`${this.apiUrl}/travel-expense`, {
-        params: this.pageParams(page, limit)
-      })
-      .pipe(map((body) => this.unwrapExpenses(body)));
+  getAllTravelExpenses(): Observable<TravelExpense[]> {
+    return this.collectPages(`${this.apiUrl}/travel-expense`);
   }
 
   getTravelExpenseById(expenseId: string): Observable<TravelExpense> {
@@ -96,8 +90,31 @@ export class TravelExpenseService {
     return this.http.get<PaginatedTravelExpenses | TravelExpense[]>(url).pipe(map((body) => this.unwrapExpenses(body)));
   }
 
-  private pageParams(page: number, limit: number): HttpParams {
-    return new HttpParams().set('page', String(page)).set('limit', String(limit));
+  private pageParams(page: number): HttpParams {
+    return new HttpParams().set('page', String(page)).set('limit', String(this.pageSize));
+  }
+
+  private collectPages(url: string): Observable<TravelExpense[]> {
+    const fetchPage = (page: number) =>
+      this.http
+        .get<PaginatedTravelExpenses | TravelExpense[]>(url, { params: this.pageParams(page) })
+        .pipe(map((body) => ({ body, requestedPage: page })));
+
+    return fetchPage(1).pipe(
+      expand(({ body, requestedPage }) => {
+        if (!body || Array.isArray(body)) {
+          return EMPTY;
+        }
+        const totalPages = Number(body.totalPages);
+        const pages = Number.isFinite(totalPages) && totalPages > 0 ? totalPages : 1;
+        if (requestedPage >= pages || requestedPage >= this.maxPages || !body.expenses?.length) {
+          return EMPTY;
+        }
+        return fetchPage(requestedPage + 1);
+      }),
+      map(({ body }) => this.unwrapExpenses(body)),
+      reduce((all, page) => all.concat(page), [] as TravelExpense[])
+    );
   }
 
   private unwrapExpenses(body: PaginatedTravelExpenses | TravelExpense[] | null | undefined): TravelExpense[] {
