@@ -9,7 +9,9 @@ import { AuthService } from '../../services/login.service';
 import { UserService } from '../../services/user.service';
 import { FormsModule } from '@angular/forms';
 import { RouterModule } from '@angular/router';
-import { GAME_ASSIGNMENT_ROLES, canSeeAllGames, isAdminUser } from '../../model/roles';
+import { GAME_ASSIGNMENT_ROLES, canSeeAllGames, getRoleNames, isAdminUser } from '../../model/roles';
+import { forkJoin, of } from 'rxjs';
+import { catchError } from 'rxjs/operators';
 
 
 interface AbsenceWithUser extends Absence {
@@ -132,11 +134,14 @@ isMobileFiltersOpen: boolean = false;
 
     if (this.isAdmin || this.seesSupervisedAbsences) {
       // Admin: Load all absences (backend now includes user names)
-      this.absenceService.getAllAbsences(1, 1000).subscribe({
-        next: (absences: AbsenceWithUser[]) => {
-           // Debug log
-          this.allAbsences = absences;
-          this.categorizeAbsences(absences);
+      forkJoin({
+        absences: this.absenceService.getAllAbsences(1, 1000),
+        users: this.userService.getReferees().pipe(catchError(() => of([] as User[])))
+      }).subscribe({
+        next: ({ absences, users }) => {
+          this.users = users;
+          this.allAbsences = this.withReadableRoles(absences, users);
+          this.categorizeAbsences(this.allAbsences);
           this.applyFilters(); // Apply any existing filters
           this.isLoading = false;
         },
@@ -332,11 +337,9 @@ isMobileFiltersOpen: boolean = false;
       }
 
       if (this.showNamedOverview && this.filterValues.role) {
-        const roles = (absence.userRole || '')
-          .split(',')
-          .map((role) => role.trim())
-          .filter(Boolean);
-        if (!roles.includes(this.filterValues.role)) {
+        const roles = this.absenceRoleNames(absence);
+        // Keep the row visible when the API role label cannot be read.
+        if (roles.length && !roles.includes(this.filterValues.role)) {
           return false;
         }
       }
@@ -404,15 +407,40 @@ if (window.innerWidth <= 693) {
     return this.futureAbsences.length + this.ongoingAbsences.length + this.pastAbsences.length;
   }
 
-  // private mapAbsencesWithUserNames(absences: Absence[]): AbsenceWithUser[] {
-  //   return absences.map(absence => {
-  //     const user = this.users.find(u => u.personalCode === absence.userPersonalCode);
-  //     return {
-  //       ...absence,
-  //       userName: user ? `${user.name} ${user.surname}` : 'Nepoznato ime'
-  //     };
-  //   });
-  // }
+  private withReadableRoles(absences: AbsenceWithUser[], users: User[]): AbsenceWithUser[] {
+    const rolesByCode = new Map<string, string[]>();
+    users.forEach((user) => {
+      if (!user?.personalCode) {
+        return;
+      }
+      const names = getRoleNames(user).filter((role) =>
+        (GAME_ASSIGNMENT_ROLES as string[]).includes(role)
+      );
+      rolesByCode.set(user.personalCode, names);
+    });
+
+    return absences.map((absence) => {
+      const mapped = rolesByCode.get(absence.userPersonalCode);
+      if (mapped?.length) {
+        return { ...absence, userRole: mapped.join(', ') };
+      }
+      return { ...absence, userRole: this.readableRoleLabel(absence.userRole) };
+    });
+  }
+
+  private readableRoleLabel(userRole?: string): string {
+    if (!userRole || userRole.includes('[object Object]')) {
+      return '';
+    }
+    return userRole;
+  }
+
+  private absenceRoleNames(absence: AbsenceWithUser): string[] {
+    return this.readableRoleLabel(absence.userRole)
+      .split(',')
+      .map((role) => role.trim())
+      .filter(Boolean);
+  }
 
   formatDate(dateString: string): string {
     const date = new Date(dateString);
