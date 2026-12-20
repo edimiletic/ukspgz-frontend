@@ -1,4 +1,4 @@
-import { Component, OnInit, OnDestroy} from '@angular/core';
+import { Component, HostListener, OnInit, OnDestroy} from '@angular/core';
 import { Exam, ExamAnswer, ExamQuestion, ExamSubmission } from '../../model/exam.model';
 import { ActivatedRoute, Router } from '@angular/router';
 import { ExamService } from '../../services/exam.service';
@@ -62,7 +62,11 @@ exam: Exam | null = null;
           this.exam = exam;
           this.initializeAnswers();
           this.calculateTimeRemaining();
-          this.startTimer();
+          if (this.timeRemaining <= 0) {
+            this.timeUp();
+          } else {
+            this.startTimer();
+          }
         } else {
           this.error = 'Ispit nije pronađen ili je istekao.';
         }
@@ -92,6 +96,9 @@ exam: Exam | null = null;
   }
 
   selectAnswer(questionIndex: number, answer: boolean): void {
+    if (this.isSubmitting || this.timeRemaining <= 0) {
+      return;
+    }
     this.userAnswers[questionIndex] = answer;
     this.answeredQuestions.add(questionIndex);
     this.persistAnswers();
@@ -139,17 +146,31 @@ exam: Exam | null = null;
 
   startTimer(): void {
     this.timerInterval = setInterval(() => {
-      this.timeRemaining--;
-      
-      if (this.timeRemaining <= 0) {
-        this.timeUp();
-      }
+      this.syncTimerWithExpiry();
     }, 1000);
+  }
+
+  @HostListener('document:visibilitychange')
+  onVisibilityChange(): void {
+    if (document.visibilityState === 'visible') {
+      this.syncTimerWithExpiry();
+    }
+  }
+
+  private syncTimerWithExpiry(): void {
+    if (!this.exam || this.isSubmitting) {
+      return;
+    }
+    this.calculateTimeRemaining();
+    if (this.timeRemaining <= 0) {
+      this.timeUp();
+    }
   }
 
   timeUp(): void {
     if (this.timerInterval) {
       clearInterval(this.timerInterval);
+      this.timerInterval = null;
     }
     this.submitExam(true);
   }
@@ -214,6 +235,11 @@ exam: Exam | null = null;
 
   submitExam(autoSubmit: boolean = false): void {
     if (!this.exam) return;
+
+    this.calculateTimeRemaining();
+    if (!autoSubmit && this.timeRemaining <= 0) {
+      autoSubmit = true;
+    }
 
     this.isSubmitting = true;
 
