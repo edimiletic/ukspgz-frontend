@@ -15,6 +15,8 @@ Izvor pravila je `src/app/model/roles.ts`. Rute su u `src/app/app.routes.ts`, iz
 
 Povjerenik bez popisa natjecanja (`competitions: []`) tretira se kao da pokriva sva natjecanja iz `ALL_COMPETITIONS`. Admin uvijek pokriva sva.
 
+`normalizeRoleAssignments` pri `GET /me` i prijavi kanonizira imena, pa odbaci svako natjecanje koje nije u `ALL_COMPETITIONS`. Test to pokriva za suca: `NEPOSTOJI` nestane, `FAVBET PREMIJER LIGA` postane `SuperSport Premijer liga`. Ako povjereniku ostanu samo takva nepoznata imena, `competitions` postane `[]` i klijent ga tretira kao da pokriva sva natjecanja. Nova liga mora ući u `ALL_COMPETITIONS` i `COMPETITION_RANK`, inače se dodjela na klijentu izgubi ili proširi.
+
 `pickPrimaryRole` bira `Admin` čim je ta uloga u popisu, pa tek onda prvu terensku ulogu (`Sudac`, `Delegat`, `Kontrolor`). Korisnik koji je i admin i sudac u sesiji ostaje `Admin`.
 
 ## Nespojive uloge
@@ -61,7 +63,7 @@ Novi korisnik otvara dijalog linka samo ako `POST` vrati `inviteUrl`. `PUT` taj 
 
 ## Rute
 
-Sve osim `/login` i `/set-password` su lazy i sjede u `AppShellComponent` iza `AuthGuard`.
+`/login` (`AuthComponent`) i `/set-password` su izvan ljuske: nema zaglavlja, izbornika ni podnožja. Sve ostalo je lazy i sjedi u `AppShellComponent` iza `AuthGuard`. Ljuska crta skip link na `#glavni-sadrzaj`, `HeaderComponent`, `SidebarComponent` dok list ruta nema `hideSidebar`, i `FooterComponent`.
 
 | Putanja | Tko prolazi guard |
 | --- | --- |
@@ -86,7 +88,7 @@ Sva tri idu na `/home` s `replaceUrl`, `error=access_denied` i tim `message`. `H
 
 Nepoznata adresa ispod ljuske (`path: '**'`) je `NotFoundComponent`: „Stranica nije pronađena”, „Tražena adresa ne postoji.”, link na `/home`. I ona traži prijavu, jer sjedi u `AppShellComponent`.
 
-`/documents` (`basket-rules`) ne zove API. Popis je konstanta `documents` u `BasketRulesComponent`: naslov, datum, izvor i puni URL na HKS ili FIBA. Klijent datoteke ne preuzima i ne sprema.
+`/documents` (`basket-rules`) ne zove API. Popis je konstanta `documents` u `BasketRulesComponent`: naslov, datum, izvor, naslovnica i puni URL na HKS ili FIBA. Svaka stavka je `<a target="_blank" rel="noopener noreferrer">`. Klijent datoteke ne preuzima i ne sprema. Izmjena popisa je izmjena koda i novi deploy. Preglednik mora smjeti otvoriti `hks-cbf.hr` i `library.fibairef.basketball`.
 
 ### Naslov kartice
 
@@ -96,7 +98,7 @@ Naslov u kartici ostaje `UHKS IS` iz `src/index.html`. Nijedan ekran ne zove `Ti
 
 ### Izbornik
 
-Stavke su stvarni `routerLink`ovi. Na širini do 768 px klik na stavku zatvara ladicu. Povlačenje s lijevog ruba (`touchStartX` manji od 30, razmak veći od 50) je otvara, povlačenje ulijevo za više od 50 je zatvara. Na toj širini otvorena ladica stavlja `body` na `overflow: hidden`, `position: fixed` i `width: 100%`. Širina iznad 768 px ladicu zatvara.
+Stavke su stvarni `routerLink`ovi. Na širini do 768 px klik na stavku zatvara ladicu. Povlačenje s lijevog ruba (`touchStartX` manji od 30, razmak veći od 50) je otvara, povlačenje ulijevo za više od 50 je zatvara. Escape na `document` zatvara otvorenu ladicu. Na toj širini otvorena ladica stavlja `body` na `overflow: hidden`, `position: fixed` i `width: 100%`. Širina iznad 768 px ladicu zatvara.
 
 Gumb „Izbornik” u zaglavlju postoji dok je sidebar registriran (`SidebarNavService.isPresent$`). Stranice s `hideSidebar` komponentu uklone, `unregister` ladicu zatvori i gumb nestane.
 
@@ -117,7 +119,7 @@ Prihvat traži potvrdu. Odbijanje traži razlog od 10 do 500 znakova (`app-reaso
 
 ## Nominacija utakmice
 
-Modal je `edit-game-modal`. Korak podataka traži natjecanje, različite domaćina i gosta, datum, vrijeme i mjesto. Ekipe i dvorane dolaze iz kataloga; vidi [Statistika, katalog i osobe za nominaciju](statistika-katalog-osobe.md).
+Modal je `EditGameModalComponent`, selektor `app-game-form-modal`, mapa `edit-game-modal/`. Korak 1 je `GameDetailsStepComponent`, korak 2 `GameNominationsStepComponent`. Pravila obrasca i dostupnosti su u `edit-game-modal.helpers.ts`. Enkapsulacija je `ViewEncapsulation.None`. Korak podataka traži natjecanje, različite domaćina i gosta, datum, vrijeme i mjesto. Ekipe i dvorane dolaze iz kataloga; vidi [Statistika, katalog i osobe za nominaciju](statistika-katalog-osobe.md).
 
 Tko smije nominirati: admin ili `Povjerenik za službene osobe` za to natjecanje (`canNominateOfficials`). Popis dolazi s `GET /users/referees` i dijeli se po ulozi. Zatim `eligibleOfficials` izbacuje:
 
@@ -202,7 +204,7 @@ Izbornik natjecanja je `getCalendarCompetitions`: admin i povjerenik natjecanja 
 
 Na novoj utakmici modalov `canManageCalendar()` vraća `true`, pa su detalji otključani. Na postojećoj, detalji su zaključani ako korisnik za tu ligu nema kalendar. Tko smije samo nominirati otvara se na koraku 2.
 
-Vrijeme je `app-time-select`: sat `00`–`23` i minuta `00`–`59`. U formu ide `HH:MM` tek kad su oba odabrana. Jedna prazna strana piše `''`, pa `gameFormError` vraća „Vrijeme je obavezno.” `writeValue` prihvaća samo `/^([01]\d|2[0-3]):([0-5]\d)$/`. Drugi oblik (prazno, sekunde) briše oba izbornika.
+Vrijeme je `app-time-select`: sat `00`–`23` i minuta `00`–`59`. U formu ide `HH:MM` tek kad su oba odabrana. Jedna prazna strana piše `''`, pa `gameFormError` vraća „Vrijeme je obavezno.” Isti string ide i na izlaz `timeChange`. `writeValue` prihvaća samo `/^([01]\d|2[0-3]):([0-5]\d)$/`. Drugi oblik (prazno, sekunde) briše oba izbornika.
 
 Korak 1 prolazi `gameFormError` (natjecanje, različite ekipe, datum, vrijeme, mjesto). Ako korisnik ne nominira, „Spremi” / „Kreiraj utakmicu” odmah sprema. Inače „Dalje” otvara korak 2. Najraniji datum je danas, osim adminu na uređivanju (`getMinDate` prazan).
 
@@ -236,7 +238,7 @@ Aktivno odsustvo na kartici je `startDate <= sada <= endDate` bez pomaka kraja n
 
 Kartica naloga na dnu vidi se samo adminu (`*ngIf="isAdmin"`). `recentExpenses` se i dalje puni: službenoj osobi tri retka po `updatedAt` ili `createdAt`, pregledu pet po `submittedAt` ili `createdAt`. `recentExamAttempts` (dva najnovija po `completedAt`) isto se spremi i ne crta. Broj „Zadnji rezultat ispita” vidi terenska uloga, fiksno `/25`, a `score` koji fali je 0. Admin ploča ne zove `GET /exams/attempts`, pa admin koji je ujedno sudac, delegat ili kontrolor i dalje vidi `0/25`. Povjerenik s terenskom ulogom pokušaje vuče.
 
-Pad jednog poziva ostavlja ostale brojke i javlja „Neki podaci nisu mogli biti učitani.” Pad `GET /me` na ulasku otvara „Pokušaj ponovo”. Pozdrav je po lokalnom satu: do 12 „Dobro jutro”, do 18 „Dobar dan”, inače „Dobra večer”, pa ime. Bedž je `formatRoleLabel`: imena uloga odvojena zarezom, ili „Korisnik” ako ih nema. Tekst ispod pozdrava je `welcomeMessage`. Admin uvijek dobije „Dobrodošli u administratorski panel. Ovdje možete upravljati svim aspektima sustava.”, i kad ima druge uloge. Inače se spoje mogućnosti koje drži: „dogovarati kalendar natjecanja”, „slati nominacije službenim osobama”, „pratiti svoje utakmice, troškove i ispite”. Jedna: „Ovdje možete …”. Više njih ide zarezom i „i”. Bez ijedne: „Dobrodošli u portal.”
+Pad jednog poziva ostavlja ostale brojke i javlja „Neki podaci nisu mogli biti učitani. Molimo pokušajte osvježiti stranicu.” Blok „Pokušaj ponovo” pali se samo kad `loadCurrentUser` padne. Nakon `AuthGuard` `getCurrentUser` obično vrati već učitanog korisnika, pa taj blok rijetko iskoči. Gumb zove samo `loadDashboardData`, ne ponovni `GET /me`. Ako `currentUser` nije postavljen, ploče idu granom službene osobe. Pozdrav je po lokalnom satu: do 12 „Dobro jutro”, do 18 „Dobar dan”, inače „Dobra večer”, pa ime. Bedž je `formatRoleLabel`: imena uloga odvojena zarezom, ili „Korisnik” ako ih nema. Tekst ispod pozdrava je `welcomeMessage`. Admin uvijek dobije „Dobrodošli u administratorski panel. Ovdje možete upravljati svim aspektima sustava.”, i kad ima druge uloge. Inače se spoje mogućnosti koje drži: „dogovarati kalendar natjecanja”, „slati nominacije službenim osobama”, „pratiti svoje utakmice, troškove i ispite”. Jedna: „Ovdje možete …”. Više njih ide zarezom i „i”. Bez ijedne: „Dobrodošli u portal.”
 
 ### Brze akcije
 
@@ -254,6 +256,10 @@ Povjerenik, i kad ima terensku ulogu, nema „Prijavi odsustvo” ni „Pokreni 
 ## Dijalozi
 
 Novi dijalozi trebaju `appModalPanel` (`modal-panel.directive.ts`): fokus ulazi u dijalog, Tab kruži unutra, Escape šalje `dismiss` osim dok je `appModalBusy`, a po zatvaranju fokus se vraća na element koji ga je otvorio. Gumb za zatvaranje treba `aria-label`.
+
+Potvrda bez teksta je `app-confirmation-modal`. Ulazi: `isOpen`, `isBusy`, `confirmationData` (`title`, `message`, opcionalni `details`, `confirmText`, `cancelText`, `confirmButtonClass`, `loadingText`, `data`). Izlazi: `closed` i `confirm` (šalje `data`). Zadani gumb je `btn-danger`. `btn-success` daje `tone-success`, `btn-primary` daje `tone-primary`. Dok je `isBusy`, zatvaranje i potvrda ne rade. Prihvat nominacije, brisanje utakmice i brisanje naloga koriste ovaj dijalog.
+
+`app-reason-modal` zadano ima `minLength` 1 i `maxLength` 500. Nominacija šalje 10. Ako je `minLength` veći od 1, poruka je „Unesite barem N znakova.” Inače je „Unesite napomenu što korisnik treba ispraviti.”
 
 Izlaz za zatvaranje na modalima zove se `closed` (`(closed)` u predlošku). Ime `close` se sudara s DOM događajem. `app-time-absent-modal` i dalje šalje `closeModalEvent`, a modal pitanja `closeModal`.
 

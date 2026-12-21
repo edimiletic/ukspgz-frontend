@@ -30,11 +30,13 @@ Grana `!isPlatformBrowser` (interceptor bez kolačića i CSRF zaglavlja, `getCur
 | Promjena lozinke | `POST /change-password` s `{ currentPassword, newPassword }`. |
 | Nova lozinka s linka | `POST /reset-password` s `{ token, password }`. |
 
-`GET /me` s 401 ili 403 čisti sesiju i ne preusmjerava sam. Interceptor na ostale 401 (osim `/login`, `/reset-password`, `/logout` i `/me`) čisti sesiju i vodi na `/login`.
+`GET /me` s 401 ili 403 čisti sesiju i ne preusmjerava sam. Interceptor na ostale 401 (osim `/login`, `/reset-password`, `/logout` i `/me`) čisti sesiju i vodi na `/login`. 403 na ostalim pozivima sesiju ne dira: ekran ostaje i sam čita grešku. `AuthService.isOwner`, `canPerformAction`, `refreshUser` i `isUserLoaded` nijedan ekran ne zove. Vlasništvo naloga detalj računa lokalno (`resolveIsOwner`).
 
 Ako prijava vrati 429, a tijelo nema `error`, klijent prikazuje: „Previše neuspjelih prijava. Pokušaj ponovo za 15 minuta.” Tekst iz tijela (string ili `error.error`) ima prednost. To nije brojač u pregledniku. Bez statusa i bez tog teksta (backend nije dignut) poruka je „Poslužitelj nije dostupan. Pokreni backend (port 3000) pa pokušaj ponovo.” Inače je „Neispravno korisničko ime ili lozinka”. Obrazac se na poziv gasi i na grešku opet uključuje.
 
 `/login` ne zove `GET /me`. Na `/home` ide samo ako je `currentUserValue` već u memoriji (`isAuthenticated`), i tada nema novog `POST /login`. Hladan ulazak na `/login` s valjanim kolačićem i dalje pokaže obrazac.
+
+Obrazac je reaktivan. Gumb „Prijava” je `disabled` dok je forma nevaljana ili dok traje poziv. `onSubmit` i dalje, ako se pozove, javlja „Molimo unesite korisničko ime i lozinku”. Lozinka se ne trim-a. Ispod obrasca piše: „Zaboravljena lozinka? Javi administratoru da ti pošalje novi link.” Nema samostalnog reseta s te stranice.
 
 ### Prvi zaslon
 
@@ -53,7 +55,7 @@ Tekst dijaloga „Link za lozinku” kaže da link vrijedi 24 sata, da se vidi s
 
 Link otvara `/set-password?token=...`. Stranica traži novu lozinku i potvrdu, pa zove `POST /reset-password`. Pravilo je `passwordPolicyError` u `src/app/utils/password-policy.ts`: najmanje 10 znakova (`PASSWORD_MIN_LENGTH`), barem jedno slovo (`\p{L}`, pa vrijede i hrvatska) i barem jedna znamenka `0-9` (`\d`). Inače je poruka „Lozinka mora imati najmanje 10 znakova, slovo i broj.” Hint na obrascu je kraći: „Najmanje 10 znakova, slovo i broj.” Prazna lozinka pada na isto pravilo. Bez `token` u queryju odmah javlja da link nije važeći. Uspjeh vodi na `/login` nakon 1,5 s. Istek i ostale greške dolaze iz `error.error` ili iste poruke o isteku.
 
-Prijavljeni korisnik mijenja lozinku iz izbornika u zaglavlju („Promijeni lozinku”). Isto pravilo i potvrda. Ako trenutna ili nova lozinka fali, poruka je „Unesi trenutnu i novu lozinku.” i pravilo se ne provjerava. API poruka iz `error.error` zamjenjuje generičku „Promjena lozinke nije uspjela.”
+Prijavljeni korisnik mijenja lozinku iz izbornika u zaglavlju („Promijeni lozinku”). Isto pravilo i potvrda. Ako trenutna ili nova lozinka fali, poruka je „Unesi trenutnu i novu lozinku.” i pravilo se ne provjerava. Ako se nove ne poklapaju: „Nove lozinke se ne podudaraju.” Na `/set-password` ista greška glasi „Lozinke se ne podudaraju.” API poruka iz `error.error` zamjenjuje generičku „Promjena lozinke nije uspjela.” Uspjeh ostavlja dijalog otvoren, ispiše `message` ili „Lozinka je promijenjena.” i resetira polja. Sesija se ne osvježava.
 
 ## Obavijesti
 
@@ -84,7 +86,7 @@ Na `!isPlatformBrowser` `NotificationService` ne zove API: popis je `[]`, nepro�
 
 ### Zaglavlje
 
-`HeaderComponent` na učitavanju zove `GET /notifications` i `GET /notifications/unread-count`, pa isto svakih 30 s. Padajući izbornik drži prvih pet iz tog odgovora. `aria-label` gumba je fiksno „Obavijesti”. Getter `notificationsAriaLabel` (broj nepročitanih u rečenici) predložak ne zove. Broj je bedž; iznad 99 piše `99+`. Klik prvo ide na cilj, pa `PATCH /notifications/:id/read` ako još nije pročitana. „Označi sve” zove `PATCH /notifications/mark-all-read`. Pad tog poziva ništa ne javlja i lokalni niz ne dira.
+`HeaderComponent` na učitavanju zove `GET /notifications` i `GET /notifications/unread-count`, pa isto svakih 30 s. Padajući izbornik drži prvih pet iz tog odgovora. `aria-label` gumba je fiksno „Obavijesti”. Getter `notificationsAriaLabel` (broj nepročitanih u rečenici) predložak ne zove. Broj je bedž; iznad 99 piše `99+`. Klik prvo ide na cilj, pa `PATCH /notifications/:id/read` ako još nije pročitana. Gumb u izborniku piše „Označi sve kao pročitano” i zove `PATCH /notifications/mark-all-read`. Pad tog poziva ništa ne javlja i lokalni niz ne dira. Logo vodi na `/home` samo ako je `isAuthenticated`, inače na `/login`. Odjava zove `AuthService.logout` (koji već ide na `/login`) i još jednom `router.navigate(['/login'])`.
 
 Klik izvan `.notification-dropdown` i `.user-dropdown` zatvara oba izbornika. Otvaranje jednog zatvara drugi.
 
@@ -109,4 +111,5 @@ Gumb za skupno brisanje u predlošku je zakomentiran. `deleteSelected` i dalje p
 - Testovi koji su prije stavljali JWT u `localStorage` moraju vratiti korisnika preko `GET /me`. `AppComponent` to već radi.
 - Nakon `clearSession` prvi upis nema `X-CSRF-Token` dok neki uspješan odgovor (obično `GET /me` ili prijava) opet ne pošalje zaglavlje.
 - Guardovi na `!isPlatformBrowser` vraćaju `true`. `ng serve`, `npm run build` i Docker nginx tu granu ne izvršavaju. Vidi [Build](../README.md#build).
+- 403 izvan `GET /me` ne odjavljuje. Ako upis padne, prvo provjeri ulogu i CSRF, ne samo istek sesije.
 - `@` u tekstu Angular predloška mora biti `&#64;`. Literarni `@` lomi produkcijski build (npr. primjer e-pošte u obrascu korisnika).

@@ -19,7 +19,7 @@ Ekipe za odabrano natjecanje bira `teamEligibleForCompetition`:
 
 Dok natjecanje nije odabrano, padajući izbornik ekipa je zaključan („Prvo odaberite natjecanje”). Ako za ligu ima bar jedan klub, unos je izbornik, abecedno (`hr`). Ako katalog za tu ligu nema nijedan klub, polja ekipe postaju slobodan tekst. Promjena natjecanja briše domaćina ili gosta koji nisu u novoj listi. Ime koje je već na utakmici, a nema ga u katalogu, ostaje kao prva stavka dok se natjecanje ne promijeni.
 
-Dvorana je combobox (`app-venue-search`) nad imenima iz `GET /catalog/venues`, plus trenutno mjesto ako ga katalog nema. Filter je podniz, neosjetljiv na velika slova (`hr`). Tipkanje koje se razlikuje od odabranog imena briše vrijednost forme; slobodan tekst koji nije na listi se ne sprema. Strelica, Enter i Escape opisani su u [Uloge, rute, popis utakmica i nominacije](uloge-i-nominacije.md).
+Dvorana je combobox (`app-venue-search`) nad imenima iz `GET /catalog/venues`, plus trenutno mjesto ako ga katalog nema. Filter je podniz, neosjetljiv na velika slova (`hr`). Tipkanje koje se razlikuje od već odabranog imena briše `selected` i u formu šalje `''`. Dok ništa nije odabrano, tipkanje samo mijenja `query` i formu ne dira. Odabir je `choose` (klik na `mousedown` ili Enter). Klik izvan komponente sklapa listu; ako postoji `selected`, `query` se vrati na to ime, inače upisani tekst ostane vidljiv iako forma i dalje može biti prazna. Prazan popis piše „Nema dvorane s tim nazivom”. Strelica, Enter i Escape opisani su u [Uloge, rute, popis utakmica i nominacije](uloge-i-nominacije.md).
 
 Lige kluba iz istog kataloga odlučuju je li kontrolor obavezan. Usporedba je po točnom `name`.
 
@@ -50,7 +50,7 @@ Zadano razdoblje je sezona, a jedina stavka u izborniku je `2026/2027` (`DEFAULT
 
 Račun je u `src/app/components/statistics/statistics.helpers.ts`. Stranica ne zove poseban statistics endpoint.
 
-1. `GET /users/referees` dijeli osobe na suce, delegate i kontrolore. Komentar na servisu kaže da je poziv za admina; stranica ga svejedno šalje i povjereniku. Pad ovog ili sljedećeg poziva prazni tablice utakmica, a odsustvo i nalozi i dalje se pokušavaju.
+1. `GET /users/referees` dijeli osobe na suce, delegate i kontrolore. Komentar na servisu kaže da je poziv za admina; stranica ga svejedno šalje i povjereniku. Pad ovog ili sljedećeg poziva prazni tablice utakmica, a odsustvo i nalozi i dalje se pokušavaju. Nijedan od tih padova ne crta toast ni natpis greške: `catch` piše u `console.error`, spinner nestane, a rezultati ostanu prazni ili nula. Prazna statistika zato može biti i pad API-ja.
 2. `GET /basketball-games?startDate&endDate&competition` (`getAllGames`). Natjecanje se dodaje samo ako je odabrano. `page` i `limit` se ne šalju. U brojke ulazi samo `games` iz tog odgovora; `pagination` se baca. Isto vrijedi za popis i početnu, koji zovu `getAllGames()` bez ijednog filtera. Vidi [Uloge, rute, popis utakmica i nominacije](uloge-i-nominacije.md).
 3. `GET /basketball-games/rejection-counts?role&startDate&endDate&competition`. Pad ovog poziva ostavlja odbijanja na nuli i ne ruši ostatak.
 4. `getAllAbsences()` — prvih 100 odsustava. Vidi limit u [Ispiti, odsustvo i putni nalozi](ispiti-odsustvo-putni.md).

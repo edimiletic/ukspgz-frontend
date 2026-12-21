@@ -1,6 +1,8 @@
 # UHKS nominacije — frontend
 
-Angular 19. API je odvojeni repo (`backend-uhks`).
+Angular 19. API je odvojeni repo (`backend-uhks`). Sučelje je na hrvatskom.
+
+`/login` i `/set-password` su samostalne stranice. Sve ostalo sjedi u `AppShellComponent` iza `AuthGuard`: skip link „Preskoči na sadržaj”, zaglavlje, izbornik (osim ruta s `hideSidebar`) i podnožje. `AppComponent` prije toga drži `<router-outlet>` skriven dok traje prvi `GET /me`. Statičke datoteke (logo, favicon) dolaze iz `public/`.
 
 Lokalni razvoj: `ng serve` na `http://localhost:4200` (API `http://localhost:3000/api` iz `environment.ts`).
 
@@ -16,7 +18,7 @@ Ako API već radi na računalu:
 docker compose up --build
 ```
 
-Otvori `http://localhost:8080`. `extra_hosts` mapira `api` na host.
+Otvori `http://localhost:8080`. `extra_hosts` mapira `api` na host. Nginx (`nginx.conf`) za nepoznatu putanju vraća `index.html`, pa duboki linkovi SPA-a rade i nakon osvježavanja.
 
 Cijeli stack (Mongo + API + SPA) iz backend foldera, ako je ovaj repo pokraj njega kao `ukspgz-frontend`:
 
@@ -61,7 +63,11 @@ Naslov kartice ostaje `UHKS IS`. Vidi [Naslov kartice](docs/uloge-i-nominacije.m
 
 ## Testovi i lint
 
-CI (`.github/workflows/ci.yml`) na `ubuntu-24.04` i Docker build koriste Node 22. CI redom radi `npm ci`, `npm run lint`, `npm run test:ci` i `npm run build`.
+CI (`.github/workflows/ci.yml`) na `ubuntu-24.04` koristi Node 22. Docker slika isto kreće od `node:22-bookworm-slim`, zatim `nginx:1.27-alpine`. CI redom radi `npm ci`, `npm run lint`, `npm run test:ci` i `npm run build`. `docker compose` CI ne pokreće, pa slomljen Dockerfile može proći zeleno.
+
+Većina ekrana koristi `ChangeDetectionStrategy.OnPush`. Nakon asinkronog odgovora treba `markForCheck` (često `refreshView()`), inače se izmjena ne vidi. Nema zajedničkog `ToastService`: svaka stranica sama gasi poruku. Uobičajeno je 5 s za uspjeh i 7 s za grešku; `/users` drži 4 s, lista `/expenses` 4 s odnosno 6 s.
+
+Interceptor na 401 (osim prijave, reseta, odjave i `GET /me`) čisti sesiju i vodi na `/login`. 403 interceptor ne dira. Tekst greške svaki ekran čita sam: `loginFailureMessage`, `apiErrorMessage` na `/users`, ili `error.error.error` na odsustvu i nalozima. Vidi [Sesija i lozinke](docs/sesija-i-lozinke.md).
 
 ```bash
 npm run lint

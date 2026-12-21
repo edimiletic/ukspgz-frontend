@@ -177,7 +177,7 @@ Tri sekcije (`Predano`, `Odbijeno`, `Potvrđeno`) sortirane su po `createdAt` si
 | Godina i mjesec | lokalni `getFullYear` / `CROATIAN_MONTHS[getMonth()]` datuma utakmice. Godine u izborniku su samo 2024–2027. Ako je `gameId` string, a ne objekt, oba filtera zapis izbacuju |
 | Status | točan `state` |
 
-„Očisti” ulogu u nadzoru vraća na `Sudac`, ostalima na prazno. Brisanje na listi: admin uvijek, vlasnik samo dok je `Odbijeno`. Ako tijelo nema string `error`, status 400, 403 i 404 dobiju hrvatsku rečenicu. Gumb „Pregled” samo otvara `/expenses/:id`. Servis nema `PUT` naloga.
+„Očisti” ulogu u nadzoru vraća na `Sudac`, ostalima na prazno. Brisanje na listi: admin uvijek, vlasnik samo dok je `Odbijeno`. Ako tijelo nema string `error`, status 400, 403 i 404 dobiju hrvatsku rečenicu. Toast na ovoj listi traje 4 s za uspjeh i 6 s za grešku brisanja, ne 5 s / 7 s kao na detalju. Gumb „Pregled” samo otvara `/expenses/:id`. Servis nema `PUT` naloga.
 
 `?message=deleted` nakon brisanja s detalja pokaže „Putni nalog je obrisan.” i odmah skine query (`replaceUrl`).
 
