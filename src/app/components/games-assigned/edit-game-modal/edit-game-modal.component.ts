@@ -742,10 +742,7 @@ export class EditGameModalComponent implements OnInit, OnChanges {
     try {
       let updatedGame = this.game;
 
-      const assignmentResult = this.shouldShowNominations()
-        ? await this.updateRefereeAssignments()
-        : { newAssignments: 0, releasedNominations: [] as Array<{ homeTeam: string; awayTeam: string; competition: string }> };
-
+      // Save the new slot before nominations so conflict checks use it.
       if (this.canManageCalendar()) {
         const gameData = {
           homeTeam: this.gameForm.homeTeam.trim(),
@@ -760,6 +757,10 @@ export class EditGameModalComponent implements OnInit, OnChanges {
 
         updatedGame = await firstValueFrom(this.basketballGameService.updateGame(this.game._id, gameData)) || this.game;
       }
+
+      const assignmentResult = this.shouldShowNominations()
+        ? await this.updateRefereeAssignments()
+        : { newAssignments: 0, releasedNominations: [] as Array<{ homeTeam: string; awayTeam: string; competition: string }> };
 
       let successMessage = 'Utakmica je uspješno ažurirana!';
       
