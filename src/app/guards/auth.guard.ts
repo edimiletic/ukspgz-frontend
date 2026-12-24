@@ -42,7 +42,11 @@ export class AuthGuard implements CanActivate {
         this.router.navigate(['/login'], { replaceUrl: true });
         return false;
       }),
-      catchError(() => {
+      catchError((error) => {
+        const status = error?.status;
+        if (status === 401 || status === 403 || status === 404) {
+          this.authService.clearSession();
+        }
         this.router.navigate(['/login'], { replaceUrl: true });
         return of(false);
       })

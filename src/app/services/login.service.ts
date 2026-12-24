@@ -120,9 +120,8 @@ export class AuthService {
       map(user => this.normalizeUser(user) as User),
       tap(user => this.currentUserSubject.next(user)),
       catchError(error => {
-        if (error.status === 401 && this.isBrowser) {
-          localStorage.removeItem('token');
-          this.currentUserSubject.next(null);
+        if (this.isBrowser && (error.status === 401 || error.status === 403 || error.status === 404)) {
+          this.clearSession();
         }
         return throwError(() => error);
       })

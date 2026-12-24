@@ -48,4 +48,13 @@ describe('AppComponent', () => {
     expect(auth.clearSession).toHaveBeenCalled();
     expect(fixture.componentInstance.isInitializing).toBeFalse();
   });
+
+  it('čisti sesiju ako korisnik iz tokena više ne postoji', () => {
+    auth.isAuthenticated.and.returnValue(true);
+    auth.getCurrentUser.and.returnValue(throwError(() => ({ status: 404 })));
+    const fixture = TestBed.createComponent(AppComponent);
+    fixture.detectChanges();
+    expect(auth.clearSession).toHaveBeenCalled();
+    expect(fixture.componentInstance.isInitializing).toBeFalse();
+  });
 });
