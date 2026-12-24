@@ -101,6 +101,25 @@ describe('AuthService', () => {
     expect(service.currentUserValue).toBeNull();
   });
 
+  it('getCurrentUser na 403 i 404 briše neupotrebljiv token', () => {
+    localStorage.setItem('token', jwt(3600));
+    service.getCurrentUser().subscribe({
+      next: () => fail('očekivana 403'),
+      error: err => expect(err.status).toBe(403)
+    });
+    http.expectOne(`${api}/me`).flush({}, { status: 403, statusText: 'Forbidden' });
+    expect(localStorage.getItem('token')).toBeNull();
+
+    localStorage.setItem('token', jwt(3600));
+    service.getCurrentUser().subscribe({
+      next: () => fail('očekivana 404'),
+      error: err => expect(err.status).toBe(404)
+    });
+    http.expectOne(`${api}/me`).flush({}, { status: 404, statusText: 'Not Found' });
+    expect(localStorage.getItem('token')).toBeNull();
+    expect(service.currentUserValue).toBeNull();
+  });
+
   it('canPerformAction: admin smije sve, inače samo vlasnik', () => {
     expect(service.canPerformAction('u1')).toBeFalse();
     (service as any).currentUserSubject.next({

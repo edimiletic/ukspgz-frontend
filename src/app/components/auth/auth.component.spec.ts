@@ -11,7 +11,7 @@ describe('AuthComponent', () => {
   let router: Router;
 
   beforeEach(async () => {
-    auth = jasmine.createSpyObj('AuthService', ['isAuthenticated', 'login']);
+    auth = jasmine.createSpyObj('AuthService', ['isAuthenticated', 'login', 'getCurrentUser', 'clearSession']);
     auth.isAuthenticated.and.returnValue(false);
 
     await TestBed.configureTestingModule({
@@ -55,5 +55,31 @@ describe('AuthComponent', () => {
     component.onSubmit();
     expect(component.errorMessage).toBe('Neispravni podaci');
     expect(component.isLoading).toBeFalse();
+  });
+
+  it('s valjanom sesijom ide na /home tek nakon /me', () => {
+    auth.isAuthenticated.and.returnValue(true);
+    auth.getCurrentUser.and.returnValue(of({ _id: 'u1' } as any));
+    component.ngOnInit();
+    expect(auth.getCurrentUser).toHaveBeenCalled();
+    expect(router.navigate).toHaveBeenCalledWith(['/home']);
+  });
+
+  it('ne vrti login i home kad /me odbije token', () => {
+    auth.isAuthenticated.and.returnValue(true);
+    auth.getCurrentUser.and.returnValue(throwError(() => ({ status: 404 })));
+    component.ngOnInit();
+    expect(auth.clearSession).toHaveBeenCalled();
+    expect(router.navigate).not.toHaveBeenCalledWith(['/home']);
+    expect(component.errorMessage).toContain('Sesija nije valjana');
+  });
+
+  it('ostaje na prijavi kad provjera sesije padne zbog mreže', () => {
+    auth.isAuthenticated.and.returnValue(true);
+    auth.getCurrentUser.and.returnValue(throwError(() => ({ status: 0 })));
+    component.ngOnInit();
+    expect(auth.clearSession).not.toHaveBeenCalled();
+    expect(router.navigate).not.toHaveBeenCalledWith(['/home']);
+    expect(component.errorMessage).toContain('Nije moguće provjeriti prijavu');
   });
 });

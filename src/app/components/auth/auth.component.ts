@@ -23,9 +23,31 @@ export class AuthComponent implements OnInit {
       }
 
   ngOnInit() {
-    if (this.authService.isAuthenticated()) {
-      this.router.navigate(['/home']);
+    if (!this.authService.isAuthenticated()) {
+      return;
     }
+
+    // A stored token is not enough: /me can fail for a deleted user, a rejected
+    // token, or an unreachable API. Redirecting home on the token alone loops
+    // with AuthGuard, which sends failed /me lookups back to /login.
+    this.authService.getCurrentUser().subscribe({
+      next: (user) => {
+        if (user) {
+          this.router.navigate(['/home']);
+          return;
+        }
+        this.authService.clearSession();
+      },
+      error: (error) => {
+        const status = error?.status;
+        if (status === 401 || status === 403 || status === 404) {
+          this.authService.clearSession();
+          this.errorMessage = 'Sesija nije valjana. Prijavite se ponovo.';
+          return;
+        }
+        this.errorMessage = 'Nije moguće provjeriti prijavu. Pokušajte ponovo.';
+      }
+    });
   }
 
   onSubmit() {

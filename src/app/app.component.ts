@@ -47,7 +47,7 @@ export class AppComponent implements OnInit {
         this.isInitializing = false;
       },
       error: (error) => {
-        if (error?.status === 401 || error?.status === 403) {
+        if (error?.status === 401 || error?.status === 403 || error?.status === 404) {
           this.authService.clearSession();
         }
         this.isInitializing = false;
