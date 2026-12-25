@@ -17,6 +17,7 @@ export class ModalExpenseReportDetailsComponent implements OnChanges {
   @Input() isOpen = false;
   @Input() reportMonth = '';
   @Input() reportYear: number | string | null = null;
+  @Input() isSaving = false;
   @Output() close = new EventEmitter<void>();
   @Output() save = new EventEmitter<ExpenseItem>();
 
@@ -105,9 +106,21 @@ export class ModalExpenseReportDetailsComponent implements OnChanges {
   isLoading = false;
   errorMessage = '';
 
+  get saveBusy(): boolean {
+    return this.isLoading || this.isSaving;
+  }
+
   ngOnChanges(changes: SimpleChanges) {
     if (changes['isOpen']?.currentValue) {
       this.loadGames();
+    }
+    if (changes['isOpen'] && !changes['isOpen'].currentValue) {
+      this.resetForm();
+      this.clearError();
+      this.isLoading = false;
+    }
+    if (changes['isSaving'] && !changes['isSaving'].currentValue) {
+      this.isLoading = false;
     }
   }
 
@@ -124,6 +137,9 @@ export class ModalExpenseReportDetailsComponent implements OnChanges {
   }
 
   switchInputMethod(method: 'manual' | 'location') {
+    if (this.saveBusy) {
+      return;
+    }
     this.inputMethod = method;
     this.clearError();
 
@@ -287,6 +303,9 @@ onLocationChange() {
   }
 
   onSave() {
+    if (this.saveBusy) {
+      return;
+    }
     if (!this.isFormValid()) {
       this.errorMessage = 'Molimo popunite sva obavezna polja.';
       return;
@@ -294,21 +313,23 @@ onLocationChange() {
 
     this.isLoading = true;
     this.clearError();
-    
-    // Emit the expense data to parent component
+
+    // Keep the form locked until the parent finishes the request.
+    // Resetting immediately lets a second save add the same trip twice.
     this.save.emit({ ...this.expenseData });
-    this.resetForm();
-    this.isLoading = false;
   }
 
   onClose() {
+    if (this.saveBusy) {
+      return;
+    }
     this.resetForm();
     this.clearError();
     this.close.emit();
   }
 
   onBackdropClick(event: Event) {
-    if (event.target === event.currentTarget && !this.isLoading) {
+    if (event.target === event.currentTarget && !this.saveBusy) {
       this.onClose();
     }
   }

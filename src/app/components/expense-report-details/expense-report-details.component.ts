@@ -29,6 +29,7 @@ export class ExpenseReportDetailsComponent implements OnInit {
   errorMessage = '';
   successMessage = '';
   isAddExpenseModalOpen = false;
+  isAddingExpenseItem = false;
   isConfirmOpen = false;
   isConfirmBusy = false;
   confirmationData: ConfirmationData = {
@@ -273,11 +274,16 @@ private loadCurrentUser() {
   }
 
   closeAddExpenseModal() {
+    if (this.isAddingExpenseItem) {
+      return;
+    }
     this.isAddExpenseModalOpen = false;
   }
 
   onExpenseSaved(expenseData: ExpenseItem) {
-        
+    if (this.isAddingExpenseItem) {
+      return;
+    }
     if (!this.report) {
       this.showError('Greška: Izvješće nije učitano.');
       return;
@@ -299,14 +305,17 @@ const expenseItem = {
   };
 
     // Call the PATCH API to add expense item
+    this.isAddingExpenseItem = true;
     this.travelExpenseService.addExpenseItem(this.getReportId(), expenseItem).subscribe({
       next: (updatedReport) => {
-                this.report = updatedReport;
-        this.closeAddExpenseModal();
+        this.report = updatedReport;
+        this.isAddingExpenseItem = false;
+        this.isAddExpenseModalOpen = false;
         this.showSuccess('Stavka je uspješno dodana!');
       },
       error: (error) => {
         console.error('Error adding expense item:', error);
+        this.isAddingExpenseItem = false;
         this.showError(this.getExpenseErrorMessage(error));
         // Don't close modal on error so user can retry
       }
