@@ -191,6 +191,7 @@
  [isOpen]="isAddExpenseModalOpen"
   [reportMonth]="report?.month || ''"
   [reportYear]="report?.year || null"
+  [isSaving]="isAddingExpenseItem"
   (close)="closeAddExpenseModal()"
   (save)="onExpenseSaved($event)">
 </app-modal-expense-report-details>
