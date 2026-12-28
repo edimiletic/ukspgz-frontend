@@ -20,7 +20,8 @@ Stranica rješavanja zove `GET /exams/:id` (`getExamById`), ne `GET /exams/curre
 
 ### Tijek rješavanja
 
-- Preostalo vrijeme je `expiresAt - sada`. Vidljivi sat je `aria-hidden`; čitač dobiva `timerLiveMessage` na 15, 5 i 1 minuti te na 0. Na 0 klijent sam šalje ispit.
+- Preostalo vrijeme se jednom izračuna kao `Math.floor((expiresAt - sada) / 1000)`. `startTimer` taj broj smanjuje za 1 svake sekunde i `expiresAt` više ne čita. Ako preglednik odgodi interval, sat kasni i ispit može trajati dulje od `expiresAt`. Vidljivi sat je `aria-hidden`. Klasa je `timer-critical` na `<= 300` s, `timer-warning` na `<= 900` s, inače `timer-normal`. `timerLiveMessage` ide samo na točno 900, 300 i 60 te na `<= 0` („Vrijeme je isteklo.”).
+- Ako je `expiresAt` već prošao pri učitavanju, stranica se i dalje nacrta. Prvi otkucaj spusti 0 na -1 i tek onda `timeUp` pošalje ispit. Izravan `/exams/take/:id` to radi i kad popis više ne nudi nastavak.
 - Traka napretka je `progressbar` s brojem odgovorenih pitanja.
 - `canSubmit` (sva pitanja imaju odgovor) samo stavlja klasu `ready` na „Pošalji ispit”. Gumb nije `disabled` zbog praznih polja. Dijalog „Potvrda slanja ispita” upozorava da će neodgovorena pitanja biti „netočni odgovori”, ali `confirmSubmit` ne gleda `canSubmit`. `POST` šalje `null`. Pregled `null` i dalje tretira kao neodgovoreno, ne kao netočno. Vidi [Pregled odgovora](#pregled-odgovora). U tom dijalogu je prolaz `passingScore` / `questions.length`. Stranica rezultata i dalje fiksira `/25`.
 - `submitExam` staje samo ako `exam` fali. Ne gleda `isSubmitting`. „Pošalji ispit” i „Izađi” jesu `disabled` dok traje slanje, a gumb „Pošalji ispit” u dijalogu nije. `timeUp` zove `submitExam(true)` bez te provjere i ne gasi otvoreni dijalog. Istek dok je dijalog otvoren, ili dok prvi `POST` još traje, pošalje drugi `POST /exams/submit`. Pad prvog vrati `isSubmitting` na `false` i pokaže „Greška prilikom slanja ispita. Pokušajte ponovo.”
@@ -28,7 +29,7 @@ Stranica rješavanja zove `GET /exams/:id` (`getExamById`), ne `GET /exams/curre
 - Predaja je `POST /exams/submit` s `{ examId, answers, timeSpent }`. Uspjeh briše spremljene odgovore i otvara `/exams/result/:id`. To je jedino mjesto koje briše ključ.
 - Na širini do 768 px mreža pitanja je skrivena dok korisnik ne uključi „Prikaži pitanja”. Oznaka gumba (`questionNavLabel`) kaže je li pitanje trenutno, odgovoreno ili neodgovoreno. Odabir pitanja sklapa mrežu.
 
-„Izađi” otvara „Potvrda izlaska”. Tekst kaže „Sav napredak će biti izgubljen.” `confirmExit` samo gasi interval i ide na `/exams`. `sessionStorage` ostaje, pa povratak na isti `/exams/take/:id` vrati odgovore. Sat i dalje čita `expiresAt`. Nema `canDeactivate`: povratak preglednika preskače dijalog i ispit se ne predaje. Aktivan ispit se može nastaviti dok ne istekne.
+„Izađi” otvara „Potvrda izlaska”. Tekst kaže „Sav napredak će biti izgubljen.” `confirmExit` samo gasi interval i ide na `/exams`. `sessionStorage` ostaje, pa povratak na isti `/exams/take/:id` vrati odgovore. Novi ulazak opet jednom pročita `expiresAt`, pa odbrojava lokalno. Nema `canDeactivate`: povratak preglednika preskače dijalog i ispit se ne predaje. Aktivan ispit se može nastaviti dok ne istekne.
 
 ### Rezultat
 
@@ -197,7 +198,11 @@ Predložak je `GET /travel-expense/template`, spremljen kao `Putni nalog HKS.xls
 | `fuelReceipt` | obavezan PDF |
 | `tollReceipt` | samo ako je autocesta uključena, i tada obavezan PDF |
 
-Nastavak se gleda na imenu datoteke (`toLowerCase`), ne na MIME tipu. Gašenje autoceste briše odabrani račun cestarine i ne šalje ga. Dok `isLoading`, backdrop i zatvaranje ne rade. Uspjeh javlja „Putni nalog je predan.”, ponovo vuče listu i, ako odgovor ima `id` ili `_id`, otvara `/expenses/:id`.
+Nastavak se gleda na imenu datoteke (`toLowerCase`), ne na MIME tipu. Gašenje autoceste briše odabrani račun cestarine i ne šalje ga. Dok `isLoading`, backdrop i zatvaranje ne rade. `submit` sam `isLoading` ne gleda. Gumb „Predaj nalog” jest `[disabled]="isLoading"`, ali drugi poziv prije tog flaga šalje drugi `POST /travel-expense`.
+
+Poruke prije poziva: „Odaberite utakmicu.”, „Priložite putni nalog i PDF računa goriva.”, „Putni nalog mora biti .xls, .xlsx ili PDF.”, „Račun goriva mora biti PDF.”, „Za autocestu priložite PDF računa cestarine.”, „Račun cestarine mora biti PDF.” Pad predloška je „Preuzimanje predloška nije uspjelo.” Pad predaje je `error.error.error` ili „Predaja putnog naloga nije uspjela.”
+
+Uspjeh javlja „Putni nalog je predan.”, ponovo vuče listu i, ako odgovor ima `id` ili `_id`, otvara `/expenses/:id`.
 
 Na odbijenom detalju vlasnik vidi da nalog treba predati ponovo istim obrascem. Posebnog uređivanja nema.
 

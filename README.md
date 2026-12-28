@@ -4,7 +4,7 @@ Angular 19. API je odvojeni repo (`backend-uhks`). Sučelje je na hrvatskom.
 
 `/login` i `/set-password` su samostalne stranice. Sve ostalo sjedi u `AppShellComponent` iza `AuthGuard`: skip link „Preskoči na sadržaj”, zaglavlje, izbornik (osim ruta s `hideSidebar`) i podnožje. `AppComponent` prije toga drži `<router-outlet>` skriven dok traje prvi `GET /me`. Statičke datoteke (logo, favicon) dolaze iz `public/`.
 
-Lokalni razvoj: `ng serve` na `http://localhost:4200` (API `http://localhost:3000/api` iz `environment.ts`).
+Lokalni razvoj: `ng serve` na `http://localhost:4200` (API `http://localhost:3000/api` iz `environment.ts`). Nema `proxy.conf`: preglednik zove taj puni URL, a ne `/api` na portu 4200. API mora pustiti origin `http://localhost:4200` s kolačićem.
 
 Produkcijski build (Railway / statički hosting) koristi `environment.prod.ts` — trenutno `https://uhks-production.up.railway.app/api`.
 
@@ -50,7 +50,9 @@ Podnožje prikazuje naziv saveza, tekuću godinu i mailto iz `supportEmail` u `s
 | `npm run build` | statički bundle, zadana konfiguracija `production`, mapa `dist/ukspgz-frontend/browser` | `environment.prod.ts` |
 | Docker `npm run build -- --configuration=docker` | isti browser izlaz; nginx (`nginx.conf`) ga servira i `/api/` šalje na `api:3000` | `environment.docker.ts` → `/api` |
 
-`index.html` vuče Font Awesome 6.5.0 s cdnjs i Bootstrap 5.3.3 (CSS i JS) s jsDelivr. U repou nema lokalne kopije. Bez tih hostova ikone i Bootstrapov JS ne stignu.
+`index.html` vuče Font Awesome 6.5.0 s cdnjs i Bootstrap 5.3.3 (CSS i JS) s jsDelivr. U repou nema lokalne kopije. Bez tih hostova ikone i Bootstrapov JS ne stignu. `lang` je `hr`. Logo je `public/assets/HKS_Logo.webp` (u zaglavlju `assets/HKS_Logo.webp`), favicon `public/favicon.ico`.
+
+Konfiguracije `production` i `docker` imaju proračun u `angular.json`: početni bundle upozorenje 2 MB i greška 5 MB, stil jedne komponente upozorenje 20 kB i greška 50 kB. `development` (to je `ng serve`) proračun nema, pa stil koji sruši `npm run build` u poslužitelju za razvoj i dalje prođe.
 
 Naslov kartice ostaje `UHKS IS`. Vidi [Naslov kartice](docs/uloge-i-nominacije.md#naslov-kartice).
 

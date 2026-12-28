@@ -17,7 +17,7 @@ Povjerenik bez popisa natjecanja (`competitions: []`) tretira se kao da pokriva 
 
 `normalizeRoleAssignments` pri `GET /me` i prijavi kanonizira imena, pa odbaci svako natjecanje koje nije u `ALL_COMPETITIONS`. Test to pokriva za suca: `NEPOSTOJI` nestane, `FAVBET PREMIJER LIGA` postane `SuperSport Premijer liga`. Ako povjereniku ostanu samo takva nepoznata imena, `competitions` postane `[]` i klijent ga tretira kao da pokriva sva natjecanja. Nova liga mora ući u `ALL_COMPETITIONS` i `COMPETITION_RANK`, inače se dodjela na klijentu izgubi ili proširi.
 
-`pickPrimaryRole` bira `Admin` čim je ta uloga u popisu, pa tek onda prvu terensku ulogu (`Sudac`, `Delegat`, `Kontrolor`). Korisnik koji je i admin i sudac u sesiji ostaje `Admin`.
+`pickPrimaryRole` bira `Admin` čim je ta uloga u popisu, pa tek onda prvu terensku ulogu (`Sudac`, `Delegat`, `Kontrolor`). Korisnik koji je i admin i sudac u sesiji ostaje `Admin`. Bez ijedne prepoznate uloge helper vrati `Sudac`, a `roles` ostane `[]`. `isFieldOfficial` na početnoj gleda `userHasRole` po `GAME_ASSIGNMENT_ROLES`, ne polje `role`, pa ta sesija nema sandučić ni karticu ispita. `AuthService.isReferee` gleda ista tri imena i nijedan ekran ga ne zove.
 
 ## Nespojive uloge
 
@@ -98,7 +98,21 @@ Naslov u kartici ostaje `UHKS IS` iz `src/index.html`. Nijedan ekran ne zove `Ti
 
 ### Izbornik
 
-Stavke su stvarni `routerLink`ovi. Na širini do 768 px klik na stavku zatvara ladicu. Povlačenje s lijevog ruba (`touchStartX` manji od 30, razmak veći od 50) je otvara, povlačenje ulijevo za više od 50 je zatvara. Escape na `document` zatvara otvorenu ladicu. Na toj širini otvorena ladica stavlja `body` na `overflow: hidden`, `position: fixed` i `width: 100%`. Širina iznad 768 px ladicu zatvara.
+`/` preusmjerava na `home`. Stavke su stvarni `routerLink`ovi. Aktivna stavka na `/home` traži točno poklapanje; ostale dovoljno je da ruta počinje tim putem. `/notifications` i `/expenses/:id` nisu u izborniku.
+
+| Natpis | Putanja | Tko vidi stavku |
+| --- | --- | --- |
+| Početna stranica | `/home` | svaki prijavljeni |
+| Moje utakmice | `/assigned` | svaki prijavljeni |
+| Odsustvo | `/absence` | svaki prijavljeni |
+| Putni troškovi | `/expenses` | svaki prijavljeni |
+| Dokumenti | `/documents` | svaki prijavljeni |
+| Ispiti | `/exams` | svaki prijavljeni |
+| Korisnici | `/users` | samo admin |
+| Osobe za nominaciju | `/eligible-officials` | `canViewEligibleOfficials` |
+| Statistika | `/statistics` | `canViewStatistics` |
+
+Na širini do 768 px klik na stavku zatvara ladicu. Povlačenje s lijevog ruba (`touchStartX` manji od 30, razmak veći od 50) je otvara, povlačenje ulijevo za više od 50 je zatvara. Escape na `document` zatvara otvorenu ladicu. Na toj širini otvorena ladica stavlja `body` na `overflow: hidden`, `position: fixed` i `width: 100%`. Širina iznad 768 px ladicu zatvara.
 
 Gumb „Izbornik” u zaglavlju postoji dok je sidebar registriran (`SidebarNavService.isPresent$`). Stranice s `hideSidebar` komponentu uklone, `unregister` ladicu zatvori i gumb nestane.
 
@@ -128,9 +142,31 @@ Tko smije nominirati: admin ili `Povjerenik za službene osobe` za to natjecanje
 
 `isEligibleForCompetition` modal ne zove. Helper je u `roles.ts` i pokriven je testom: sudac i delegat prolaze uz cap, kontrolor samo ako je natjecanje u `TOP_PROFESSIONAL_COMPETITIONS` (kopija `ALL_COMPETITIONS`, bez `canonicalCompetition`, pa sirovi `FAVBET PREMIJER LIGA` ne prolazi). U padajućem izborniku kontrolor s dovoljnim `najvisaLiga` ostaje i na natjecanju izvan tih pet.
 
-`FAVBET PREMIJER LIGA` se prije usporedbe svodi na `SuperSport Premijer liga` (`canonicalCompetition`). Ženska premijer liga (70) je ispod prve muške (80).
+`FAVBET PREMIJER LIGA` se prije usporedbe svodi na `SuperSport Premijer liga` (`canonicalCompetition`). `getCompetitionRank` prvo traži kanonsko ime, pa sirovo, inače je 0.
 
-Kad korisnik smije nominirati, spremanje traži tri suca na pozicijama 1–3, delegata i da nitko nije odabran dvaput. `sudacSlotsFromAssignments` čuva broj pozicije ako je u rasponu 1–3. Kontrolor je obavezan (`isKontrolorRequired`) na SuperSportu uvijek, a na Kupu «K. Ćosić» samo kad su oba kluba u muškoj premijer ligi (SuperSport ili FAVBET). Lige klubova čitaju se iz kataloga po točnom imenu ekipe. Na ostalim natjecanjima kontrolor nije obavezan.
+`isWithinNominationCap` vrati `true` čim `najvisaLiga` ili natjecanje fali. Obrazac korisnika, dok je odabrana terenska uloga, praznu ligu ne pusti (`needsOfficialCap`). Popis s `GET /users/referees` helper ne popravlja: osoba bez lige prolazi cap. Ime koje nije u tablici ispod ima rang 0, pa ne prolazi nijedno poznato natjecanje. Izbornik „Najviša liga” nudi samo `ALL_COMPETITIONS`. Niže lige u mapi i dalje vrijede ako takav niz stigne s API-ja.
+
+| Natjecanje | Rang |
+| --- | --- |
+| `SuperSport Premijer liga`, `FAVBET PREMIJER LIGA`, `KUP «K. ĆOSIĆ»` | 100 |
+| `PRVA MUŠKA LIGA` | 80 |
+| `ZAVRŠNI TURNIR ZA POPUNU PRVE MUŠKE LIGE` | 75 |
+| `PREMIJER ŽENSKA LIGA`, `KUP «R. MEGLAJ-RIMAC»`, `PRVA ŽENSKA LIGA` | 70 |
+| `DRUGE MUŠKE LIGE` | 50 |
+| `TREĆE MUŠKE LIGE` | 40 |
+| `ČETVRTE MUŠKE LIGE` | 30 |
+| `JUNIORI`, `JUNIORKE` | 25 |
+| `KADETI`, `KADETKINJE` | 20 |
+| `MLAĐI KADETI`, `MLAĐE KADETKINJE` | 15 |
+| `DJEČACI I DJEVOJČICE` | 10 |
+| `NATJECANJE SREDNJIH ŠKOLA` | 8 |
+| `NATJECANJE OSNOVNIH ŠKOLA` | 6 |
+| `Natjecanje MINI KOŠARKA` | 4 |
+| `3X3` | 3 |
+
+Kad korisnik smije nominirati, spremanje traži tri suca na pozicijama 1–3, delegata i da nitko nije odabran dvaput. `populateRefereeAssignments` prvo izbaci `Rejected` (`isLiveNomination`). `sudacSlotsFromAssignments` uvijek vrati tri mjesta, brojeve 1, 2 i 3. Sudac čija je pozicija u tom rasponu ostaje na tom broju ako je mjesto prazno. Pozicija koja fali, koja se ponavlja ili koja je izvan 1–3 ide u prvo prazno mjesto i zadrži broj tog mjesta. Predložak crta sva tri izbornika, natpis je „Sudac {position}”. `addSudac` i `removeSudac` predložak ne zove. `addSudac` bi, da se pozove dok je niz kraći od 3, novom retku dao `position: length + 1`, pa bi praznina u sredini dobila već zauzet broj.
+
+Kontrolor je obavezan (`isKontrolorRequired`) na SuperSportu uvijek, a na Kupu «K. Ćosić» samo kad su oba kluba u muškoj premijer ligi (SuperSport ili FAVBET). Lige klubova čitaju se iz kataloga po točnom imenu ekipe. Na ostalim natjecanjima kontrolor nije obavezan. Polje se ipak crta čim korisnik smije nominirati (`showKontrolorField`). Naslov je „Kontrolor (obavezno)” ili „Kontrolor (opcionalno)”. Prazan opcionalni kontrolor ne ide u `assign-referee`.
 
 Osoba nije slobodna ako:
 
@@ -206,7 +242,9 @@ Na novoj utakmici modalov `canManageCalendar()` vraća `true`, pa su detalji otk
 
 Vrijeme je `app-time-select`: sat `00`–`23` i minuta `00`–`59`. U formu ide `HH:MM` tek kad su oba odabrana. Jedna prazna strana piše `''`, pa `gameFormError` vraća „Vrijeme je obavezno.” Isti string ide i na izlaz `timeChange`. `writeValue` prihvaća samo `/^([01]\d|2[0-3]):([0-5]\d)$/`. Drugi oblik (prazno, sekunde) briše oba izbornika.
 
-Korak 1 prolazi `gameFormError` (natjecanje, različite ekipe, datum, vrijeme, mjesto). Ako korisnik ne nominira, „Spremi” / „Kreiraj utakmicu” odmah sprema. Inače „Dalje” otvara korak 2. Najraniji datum je danas, osim adminu na uređivanju (`getMinDate` prazan).
+Korak 1 prolazi `gameFormError` (natjecanje, različite ekipe, datum, vrijeme, mjesto). Ako korisnik ne nominira, „Spremi” / „Kreiraj utakmicu” odmah sprema. Inače „Dalje” otvara korak 2. Najraniji datum je danas, osim adminu na uređivanju (`getMinDate` prazan). `getMinDate` je lokalni kalendar (`getFullYear`, `getMonth`, `getDate`).
+
+Uređivanje u polje datuma stavlja `date.split('T')[0]`. To je UTC datum iz niza, ne lokalni dan. `2026-12-27T23:00:00.000Z` u polju ostaje `2026-12-27`, iako je u Hrvatskoj već 28. prosinca. `POST` i `PUT` taj `YYYY-MM-DD` vrate kakav jest. Niz bez `T` ostaje cijeli.
 
 Status se crta samo pri uređivanju: `Scheduled` Zakazano, `Ongoing` U tijeku, `Completed` Završeno, `Cancelled` Otkazano. Kreiranje polje ne crta i u `POST` ga ne šalje. Na `PUT` status ide samo unutar `canManageCalendar()` za tu ligu. Inače je cijeli korak 1 `disabled`, pa tko smije samo nominirati status ne mijenja. `Cancelled` na klijentu ne seli red; nakon ponovnog učitavanja buduća otkazana utakmica i dalje je među nadolazećima. Vidi [Natpis statusa](#natpis-statusa).
 
@@ -236,7 +274,7 @@ Natpis na tom popisu je `homeGameStatusText`, ne bedž s popisa utakmica. `Compl
 
 Aktivno odsustvo na kartici je `startDate <= sada <= endDate` bez pomaka kraja na 23:59:59. Datum kraja koji API vrati kao ponoć UTC može ispasti s kartice iako modal nominacije taj dan još broji. Vidi [Ispiti, odsustvo i putni nalozi](ispiti-odsustvo-putni.md). Traka se crta samo kad taj niz nije prazan. Adminu je naslov „Trenutna odsustva sudaca” i ispred datuma ide `userName`. Svima ostalima, uključujući povjerenika, naslov je „Vaše trenutno odsustvo” i ime se ne crta. Datum je `hr-HR`; prazan string je „N/A”.
 
-Kartica naloga na dnu vidi se samo adminu (`*ngIf="isAdmin"`). `recentExpenses` se i dalje puni: službenoj osobi tri retka po `updatedAt` ili `createdAt`, pregledu pet po `submittedAt` ili `createdAt`. `recentExamAttempts` (dva najnovija po `completedAt`) isto se spremi i ne crta. Broj „Zadnji rezultat ispita” vidi terenska uloga, fiksno `/25`, a `score` koji fali je 0. Admin ploča ne zove `GET /exams/attempts`, pa admin koji je ujedno sudac, delegat ili kontrolor i dalje vidi `0/25`. Povjerenik s terenskom ulogom pokušaje vuče.
+Kartica naloga na dnu vidi se samo adminu (`*ngIf="isAdmin"`). Naslov je „Najnoviji nalozi”. Grana „Vaši nalozi” u istom predlošku ne može iskočiti jer je cijela kartica pod tim uvjetom. Red je `assignmentRole`, pa `travelExpenseGameLabel` (lokalni datum, vrijeme, ekipe), ime i sirovi `state`. Iznos se ne crta. `formatAmount` (`0,00 €`, zarez; prazno ili `NaN` je `0,00 €`) postoji na početnoj i predložak ga ne zove. Klasa je `expenseStatusClass`: `Skica` `status-draft`, `Predano` `status-submitted`, `Potvrđeno` `status-approved`, `Odbijeno` `status-rejected`, ostalo prazan niz. `recentExpenses` se i dalje puni: službenoj osobi tri retka po `updatedAt` ili `createdAt`, pregledu pet po `submittedAt` ili `createdAt`. `recentExamAttempts` (dva najnovija po `completedAt`) isto se spremi i ne crta. Broj „Zadnji rezultat ispita” vidi terenska uloga, fiksno `/25`, a `score` koji fali je 0. Admin ploča ne zove `GET /exams/attempts`, pa admin koji je ujedno sudac, delegat ili kontrolor i dalje vidi `0/25`. Povjerenik s terenskom ulogom pokušaje vuče.
 
 Pad jednog poziva ostavlja ostale brojke i javlja „Neki podaci nisu mogli biti učitani. Molimo pokušajte osvježiti stranicu.” Blok „Pokušaj ponovo” pali se samo kad `loadCurrentUser` padne. Nakon `AuthGuard` `getCurrentUser` obično vrati već učitanog korisnika, pa taj blok rijetko iskoči. Gumb zove samo `loadDashboardData`, ne ponovni `GET /me`. Ako `currentUser` nije postavljen, ploče idu granom službene osobe. Pozdrav je po lokalnom satu: do 12 „Dobro jutro”, do 18 „Dobar dan”, inače „Dobra večer”, pa ime. Bedž je `formatRoleLabel`: imena uloga odvojena zarezom, ili „Korisnik” ako ih nema. Tekst ispod pozdrava je `welcomeMessage`. Admin uvijek dobije „Dobrodošli u administratorski panel. Ovdje možete upravljati svim aspektima sustava.”, i kad ima druge uloge. Inače se spoje mogućnosti koje drži: „dogovarati kalendar natjecanja”, „slati nominacije službenim osobama”, „pratiti svoje utakmice, troškove i ispite”. Jedna: „Ovdje možete …”. Više njih ide zarezom i „i”. Bez ijedne: „Dobrodošli u portal.”
 

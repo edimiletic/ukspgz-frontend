@@ -30,7 +30,7 @@ Grana `!isPlatformBrowser` (interceptor bez kolačića i CSRF zaglavlja, `getCur
 | Promjena lozinke | `POST /change-password` s `{ currentPassword, newPassword }`. |
 | Nova lozinka s linka | `POST /reset-password` s `{ token, password }`. |
 
-`GET /me` s 401 ili 403 čisti sesiju i ne preusmjerava sam. Interceptor na ostale 401 (osim `/login`, `/reset-password`, `/logout` i `/me`) čisti sesiju i vodi na `/login`. 403 na ostalim pozivima sesiju ne dira: ekran ostaje i sam čita grešku. `AuthService.isOwner`, `canPerformAction`, `refreshUser` i `isUserLoaded` nijedan ekran ne zove. Vlasništvo naloga detalj računa lokalno (`resolveIsOwner`).
+`GET /me` s 401 ili 403 čisti sesiju i ne preusmjerava sam. Interceptor na ostale 401 (osim `/login`, `/reset-password`, `/logout` i `/me`) čisti sesiju i vodi na `/login`. 403 na ostalim pozivima sesiju ne dira: ekran ostaje i sam čita grešku. `AuthService.isOwner`, `canPerformAction`, `refreshUser`, `isUserLoaded` i `isReferee` nijedan ekran ne zove. Vlasništvo naloga detalj računa lokalno (`resolveIsOwner`).
 
 Ako prijava vrati 429, a tijelo nema `error`, klijent prikazuje: „Previše neuspjelih prijava. Pokušaj ponovo za 15 minuta.” Tekst iz tijela (string ili `error.error`) ima prednost. To nije brojač u pregledniku. Bez statusa i bez tog teksta (backend nije dignut) poruka je „Poslužitelj nije dostupan. Pokreni backend (port 3000) pa pokušaj ponovo.” Inače je „Neispravno korisničko ime ili lozinka”. Obrazac se na poziv gasi i na grešku opet uključuje.
 
