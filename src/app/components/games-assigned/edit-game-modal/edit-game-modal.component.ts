@@ -311,12 +311,14 @@ export class EditGameModalComponent implements OnInit, OnChanges {
     sudci.sort((a, b) => a.position - b.position);
     pomocniSudci.sort((a, b) => a.position - b.position);
 
-    // Ensure minimum 2 sudci and 2 pomoćni sudci
+    // Ensure minimum 2 sudci and 2 pomoćni sudci.
+    // Remaining officials keep their stored place after a rejection or expiry,
+    // so a missing Sudac 1 must not be recreated as another Sudac 2.
     while (sudci.length < 2) {
-      sudci.push({ userId: '', position: sudci.length + 1 });
+      sudci.push({ userId: '', position: this.firstUnusedPosition(sudci, 3) });
     }
     while (pomocniSudci.length < 2) {
-      pomocniSudci.push({ userId: '', position: pomocniSudci.length + 1 });
+      pomocniSudci.push({ userId: '', position: this.firstUnusedPosition(pomocniSudci, 3) });
     }
 
     this.selectedReferees = {
@@ -537,7 +539,7 @@ export class EditGameModalComponent implements OnInit, OnChanges {
   // Referee management methods
   addSudac() {
     if (this.selectedReferees.sudci.length < 3) {
-      const nextPosition = this.selectedReferees.sudci.length + 1;
+      const nextPosition = this.firstUnusedPosition(this.selectedReferees.sudci, 3);
       this.selectedReferees.sudci.push({ userId: '', position: nextPosition });
       this.updateAvailableReferees();
     }
@@ -555,10 +557,20 @@ export class EditGameModalComponent implements OnInit, OnChanges {
 
   addPomocniSudac() {
     if (this.selectedReferees.pomocniSudci.length < 3) {
-      const nextPosition = this.selectedReferees.pomocniSudci.length + 1;
+      const nextPosition = this.firstUnusedPosition(this.selectedReferees.pomocniSudci, 3);
       this.selectedReferees.pomocniSudci.push({ userId: '', position: nextPosition });
       this.updateAvailableReferees();
     }
+  }
+
+  private firstUnusedPosition(slots: Array<{ position: number }>, maxPosition: number): number {
+    const used = new Set(slots.map((slot) => slot.position));
+    for (let position = 1; position <= maxPosition; position++) {
+      if (!used.has(position)) {
+        return position;
+      }
+    }
+    return slots.length + 1;
   }
 
   removePomocniSudac(index: number) {
