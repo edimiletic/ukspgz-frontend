@@ -85,6 +85,35 @@ export function currentSeasonLabel(date = new Date()): string {
   return `${startYear}/${startYear + 1}`;
 }
 
+export function gameCalendarDay(dateValue?: string | null): string {
+  if (!dateValue) return '';
+  const isoDay = String(dateValue).match(/^(\d{4}-\d{2}-\d{2})/);
+  if (isoDay) {
+    return isoDay[1];
+  }
+  const parsed = new Date(dateValue);
+  if (Number.isNaN(parsed.getTime())) {
+    return '';
+  }
+  const year = parsed.getFullYear();
+  const month = String(parsed.getMonth() + 1).padStart(2, '0');
+  const day = String(parsed.getDate()).padStart(2, '0');
+  return `${year}-${month}-${day}`;
+}
+
+export function filterGamesByDateRange<T extends { date?: string | null }>(
+  games: T[],
+  dateRange: { start: string; end: string }
+): T[] {
+  if (!dateRange.start || !dateRange.end) {
+    return games;
+  }
+  return games.filter((game) => {
+    const day = gameCalendarDay(game.date);
+    return !!day && day >= dateRange.start && day <= dateRange.end;
+  });
+}
+
 export function getDateRange(filters: DateRangeFilters): { start: string; end: string } {
   const currentYear = parseInt(filters.selectedYear, 10);
 

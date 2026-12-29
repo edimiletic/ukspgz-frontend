@@ -24,6 +24,7 @@ import {
   emptyAvailableReferees,
   emptyExpenseStats,
   emptyGradeStats,
+  filterGamesByDateRange,
   getDateRange,
   processKontrolaData
 } from './statistics.helpers';
@@ -155,7 +156,7 @@ export class StatisticsComponent implements OnInit {
       }
 
       const gamesResponse = await firstValueFrom(this.basketballGameService.getAllGames(filters));
-      const games = gamesResponse?.games || [];
+      const games = filterGamesByDateRange(gamesResponse?.games || [], dateRange);
       this.refereeStats = calculateRefereeStats(games, referees, this.selectedRole);
       this.competitionStats = calculateCompetitionStats(games, this.selectedRole);
       this.totalGamesInPeriod = games.length;
