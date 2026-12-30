@@ -100,6 +100,7 @@ export class EditGameModalComponent implements OnInit, OnChanges {
   isLoading = false;
   isLoadingReferees = false;
   isLoadingAbsences = false;
+  isLoadingSchedule = false;
   errorMessage = '';
   currentStep = 1; // 1: Game details, 2: Referee assignments
 
@@ -138,6 +139,10 @@ export class EditGameModalComponent implements OnInit, OnChanges {
 
   shouldShowNominations(): boolean {
     return this.canNominateOfficials() || this.canNominateAssistants();
+  }
+
+  get isCheckingAvailability(): boolean {
+    return this.isLoadingReferees || this.isLoadingAbsences || this.isLoadingSchedule;
   }
 
   showKontrolorField(): boolean {
@@ -244,7 +249,7 @@ export class EditGameModalComponent implements OnInit, OnChanges {
         this.allAbsences = absences || [];
         this.isLoadingAbsences = false;
         if (this.isOpen && this.gameForm.date && this.gameForm.time) {
-          this.refreshAvailability();
+          void this.refreshAvailability();
         }
       },
       error: (error) => {
@@ -359,11 +364,14 @@ export class EditGameModalComponent implements OnInit, OnChanges {
     if (!this.gameForm.date) {
       this.gamesOnSelectedDate = [];
       this.loadedScheduleDate = '';
+      this.isLoadingSchedule = false;
       return;
     }
     if (this.loadedScheduleDate === this.gameForm.date) {
+      this.isLoadingSchedule = false;
       return;
     }
+    this.isLoadingSchedule = true;
     try {
       this.gamesOnSelectedDate = await firstValueFrom(
         this.basketballGameService.getGamesOnDate(this.gameForm.date)
@@ -373,6 +381,7 @@ export class EditGameModalComponent implements OnInit, OnChanges {
       this.gamesOnSelectedDate = [];
     }
     this.loadedScheduleDate = this.gameForm.date;
+    this.isLoadingSchedule = false;
   }
 
   private isRefereeAvailable(referee: User): boolean {
@@ -446,6 +455,9 @@ export class EditGameModalComponent implements OnInit, OnChanges {
       }
       this.currentStep = 2;
       this.errorMessage = '';
+      if (this.gameForm.date && this.loadedScheduleDate !== this.gameForm.date) {
+        this.isLoadingSchedule = true;
+      }
       await this.initializeAvailabilityArrays();
     }
   }
@@ -531,7 +543,43 @@ export class EditGameModalComponent implements OnInit, OnChanges {
       return false;
     }
 
+    if (this.gameForm.date && this.gameForm.time) {
+      if (this.isLoadingSchedule || this.loadedScheduleDate !== this.gameForm.date) {
+        this.errorMessage = 'Provjera dostupnosti još traje. Pričekajte i pokušajte ponovo.';
+        return false;
+      }
+      const unavailableName = this.findUnavailableSelection();
+      if (unavailableName) {
+        this.errorMessage = `${unavailableName} nije dostupan zbog odsustva ili druge utakmice.`;
+        return false;
+      }
+    }
+
     return true;
+  }
+
+  private findUnavailableSelection(): string | null {
+    const selectedIds = [
+      ...this.selectedReferees.sudci.map(s => s.userId),
+      this.selectedReferees.delegat,
+      this.selectedReferees.kontrolor,
+      ...this.selectedReferees.pomocniSudci.map(s => s.userId)
+    ].filter((id): id is string => !!id);
+
+    const pool = [
+      ...this.availableReferees.sudci,
+      ...this.availableReferees.delegati,
+      ...this.availableReferees.pomocniSudci,
+      ...this.availableReferees.kontrolori
+    ];
+
+    for (const id of selectedIds) {
+      const referee = pool.find(ref => ref._id === id);
+      if (referee && !this.isRefereeAvailable(referee)) {
+        return `${referee.name} ${referee.surname}`;
+      }
+    }
+    return null;
   }
 
   // Referee management methods
@@ -972,6 +1020,7 @@ this.currentStep = 1;
    this.allAbsences = [];
    this.gamesOnSelectedDate = [];
    this.loadedScheduleDate = '';
+   this.isLoadingSchedule = false;
  }
 
  // Get minimum date (for editing, we allow past dates since the game might have already happened)
@@ -992,11 +1041,18 @@ this.currentStep = 1;
 
  private async refreshAvailability() {
    if (!this.gameForm.date || !this.gameForm.time) {
+     this.isLoadingSchedule = false;
      this.updateAvailableReferees();
      return;
    }
+   if (this.loadedScheduleDate !== this.gameForm.date) {
+     this.isLoadingSchedule = true;
+   }
    await this.loadScheduleForDate();
    this.updateAvailableReferees();
+   if (!this.isCheckingAvailability) {
+     this.clearUnavailableSelections();
+   }
  }
 
  private updateAvailableReferees() {

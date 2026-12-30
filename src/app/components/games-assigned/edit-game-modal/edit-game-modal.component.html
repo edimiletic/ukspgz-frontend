@@ -173,12 +173,12 @@
         <div class="referee-assignments">
           
           <!-- Loading Referees and Absences -->
-          <div *ngIf="isLoadingReferees || isLoadingAbsences" class="loading-referees">
+          <div *ngIf="isCheckingAvailability" class="loading-referees">
             <div class="loading-spinner"></div>
             <p>Učitavanje sudaca i provjera dostupnosti...</p>
           </div>
 
-          <div *ngIf="!isLoadingReferees && !isLoadingAbsences" class="referee-sections">
+          <div *ngIf="!isCheckingAvailability" class="referee-sections">
 
             <div class="referee-section" *ngIf="canNominateOfficials()">
               <h3>
@@ -333,7 +333,7 @@
             type="button" 
             class="btn btn-success" 
             (click)="saveGame()" 
-            [disabled]="isLoading || isLoadingReferees || isLoadingAbsences">
+            [disabled]="isLoading || isCheckingAvailability">
             <span *ngIf="!isLoading">
               {{ isCreateMode ? 'Kreiraj utakmicu' : 'Spremi' }}
             </span>
